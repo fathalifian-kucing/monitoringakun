@@ -1,0 +1,938 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  Calendar as CalendarIcon,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Plus,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/input";
+import {
+  AccessStatusBadge,
+  AccountStatusBadge,
+} from "@/components/shared/status-badge";
+import { CalendarRangePicker } from "@/components/shared/calendar-range-picker";
+import { EmptyState } from "@/components/shared/empty-state";
+import type { AccountWithSlots } from "@/features/accounts/actions";
+import {
+  AccessLogFormDialog,
+  type PrefillAccessLog,
+} from "@/features/access-logs/access-log-form-dialog";
+import {
+  computeAccessStatus,
+  evaluateAccountStatus,
+  formatDateStrShort,
+  formatWibDateTime,
+  getMonthNameId,
+  getWibDayBoundsUtc,
+  getWibParts,
+  getWibWeekBlocks,
+} from "@/lib/time/wib";
+import { formatWaLink } from "@/lib/validation/whatsapp";
+import type { AccessLog, AccessLogWithRelation } from "@/types/domain";
+
+type CalendarMode = "monthly" | "weekly" | "daily" | "range";
+
+function buildDateRangeArray(startStr: string, endStr: string): string[] {
+  const res: string[] = [];
+  const [sy, sm, sd] = startStr.split("-").map(Number);
+  const [ey, em, ed] = endStr.split("-").map(Number);
+  const cur = new Date(Date.UTC(sy, sm - 1, sd));
+  const end = new Date(Date.UTC(ey, em - 1, ed));
+  let guard = 0;
+  while (cur.getTime() <= end.getTime() && guard < 62) {
+    const y = cur.getUTCFullYear();
+    const m = String(cur.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(cur.getUTCDate()).padStart(2, "0");
+    res.push(`${y}-${m}-${d}`);
+    cur.setUTCDate(cur.getUTCDate() + 1);
+    guard++;
+  }
+  return res;
+}
+
+export function CalendarView({
+  accounts,
+  selectedAccountId,
+  year,
+  month,
+  mode,
+  weekNum,
+  dayStr,
+  rangeStart,
+  rangeEnd,
+  logs,
+  todayWib,
+  nowIso,
+}: {
+  accounts: AccountWithSlots[];
+  selectedAccountId: string;
+  year: number;
+  month: number;
+  mode: CalendarMode;
+  weekNum: number;
+  dayStr: string;
+  rangeStart: string;
+  rangeEnd: string;
+  logs: AccessLog[];
+  todayWib: string;
+  nowIso: string;
+}) {
+  const router = useRouter();
+  const now = React.useMemo(() => new Date(nowIso), [nowIso]);
+  const account = accounts.find((a) => a.id === selectedAccountId) ?? null;
+
+  const [formOpen, setFormOpen] = React.useState(false);
+  const [prefill, setPrefill] = React.useState<PrefillAccessLog | null>(null);
+  const [editingLog, setEditingLog] =
+    React.useState<AccessLogWithRelation | null>(null);
+  const [detailLogs, setDetailLogs] = React.useState<{
+    slotNumber: number;
+    dateLabel: string;
+    items: AccessLog[];
+  } | null>(null);
+
+  const [rangePopoverOpen, setRangePopoverOpen] = React.useState(false);
+  const [gridRangeDraft, setGridRangeDraft] = React.useState<{
+    slotId: string;
+    slotNumber: number;
+    startDate: string;
+  } | null>(null);
+
+  const rangePopoverRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!rangePopoverOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (
+        rangePopoverRef.current &&
+        !rangePopoverRef.current.contains(e.target as Node)
+      ) {
+        setRangePopoverOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onClick);
+    return () => window.removeEventListener("mousedown", onClick);
+  }, [rangePopoverOpen]);
+
+  const weekBlocks = React.useMemo(
+    () => getWibWeekBlocks(year, month),
+    [year, month]
+  );
+
+  const activeWeekBlock =
+    weekBlocks.find((b) => b.weekNumber === weekNum) ?? weekBlocks[0];
+
+  const visibleDates = React.useMemo(() => {
+    if (mode === "weekly") return activeWeekBlock.dates;
+    if (mode === "daily") return [dayStr];
+    if (mode === "range") return buildDateRangeArray(rangeStart, rangeEnd);
+    return weekBlocks.flatMap((b) => b.dates);
+  }, [mode, activeWeekBlock, weekBlocks, dayStr, rangeStart, rangeEnd]);
+
+  function navigate(params: {
+    account?: string;
+    year?: number;
+    month?: number;
+    mode?: CalendarMode;
+    week?: number;
+    day?: string;
+    start?: string;
+    end?: string;
+  }) {
+    const nextMode = params.mode ?? mode;
+    const sp = new URLSearchParams();
+    sp.set("account", params.account ?? selectedAccountId);
+    sp.set("year", String(params.year ?? year));
+    sp.set("month", String(params.month ?? month));
+    sp.set("mode", nextMode);
+    if (nextMode === "weekly") {
+      sp.set("week", String(params.week ?? weekNum));
+    }
+    if (nextMode === "daily") {
+      sp.set("day", params.day ?? dayStr);
+    }
+    if (nextMode === "range") {
+      sp.set("start", params.start ?? rangeStart);
+      sp.set("end", params.end ?? rangeEnd);
+    }
+    router.push(`/calendar?${sp.toString()}`);
+  }
+
+  function stepMonth(delta: number) {
+    let nextMonth = month + delta;
+    let nextYear = year;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    navigate({ year: nextYear, month: nextMonth, mode: "monthly", week: 1 });
+  }
+
+  if (!account) {
+    return (
+      <EmptyState
+        title="Belum ada akun Claude"
+        description="Tambahkan akun Claude terlebih dahulu di menu Daftar Akun untuk melihat kalender 5 slot."
+      />
+    );
+  }
+
+  const { effectiveStatus, isEligibleForNewLog } = evaluateAccountStatus(
+    account,
+    now
+  );
+  const slots = [...account.slots].sort((a, b) => a.slot_number - b.slot_number);
+
+  function toRelationLog(log: AccessLog, slotNumber: number): AccessLogWithRelation {
+    return {
+      ...log,
+      slot_number: slotNumber,
+      account_id: account!.id,
+      account_name: account!.name,
+      account_email: account!.email,
+      account_status: account!.status,
+      account_expiration_date: account!.expiration_date,
+      account_archived_at: account!.archived_at,
+    };
+  }
+
+  function handleEmptyCellClick(
+    slotId: string,
+    slotNumber: number,
+    date: string,
+    hour = "09:00"
+  ) {
+    if (!isEligibleForNewLog) return;
+
+    // Mode Harian tetap langsung buka form 1 jam
+    if (mode === "daily") {
+      setEditingLog(null);
+      setPrefill({
+        accountId: account!.id,
+        slotId,
+        loginDate: date,
+        loginTime: hour,
+      });
+      setFormOpen(true);
+      return;
+    }
+
+    // 2-klik pilih rentang langsung di grid kalender
+    if (!gridRangeDraft || gridRangeDraft.slotId !== slotId) {
+      setGridRangeDraft({ slotId, slotNumber, startDate: date });
+      return;
+    }
+
+    const start =
+      gridRangeDraft.startDate <= date ? gridRangeDraft.startDate : date;
+    const end =
+      gridRangeDraft.startDate <= date ? date : gridRangeDraft.startDate;
+    setGridRangeDraft(null);
+    setEditingLog(null);
+    setPrefill({
+      accountId: account!.id,
+      slotId,
+      loginDate: start,
+      loginTime: hour,
+      logoutDate: end,
+      logoutTime: end === start ? "18:00" : hour,
+    });
+    setFormOpen(true);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
+            Kalender Monitoring 5 Slot
+          </h1>
+          <p className="text-sm text-[#71717A]">
+            Pilih rentang tanggal dengan 2 kali klik pada kalender atau grid
+            slot (WIB).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const t = getWibParts(now);
+              navigate({
+                mode: "monthly",
+                year: t.year,
+                month: t.month,
+                day: t.dateStr,
+                week: Math.min(5, Math.ceil(t.day / 7)),
+              });
+            }}
+          >
+            Hari Ini
+          </Button>
+          <Button
+            size="sm"
+            disabled={!isEligibleForNewLog}
+            onClick={() => {
+              setEditingLog(null);
+              setPrefill({
+                accountId: account.id,
+                loginDate: mode === "range" ? rangeStart : todayWib,
+                logoutDate: mode === "range" ? rangeEnd : undefined,
+              });
+              setFormOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Pengguna
+          </Button>
+        </div>
+      </div>
+
+      {/* Filter & Navigation Bar */}
+      <Card className="p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <Select
+              aria-label="Pilih akun Claude"
+              className="w-full sm:w-64"
+              value={account.id}
+              onChange={(e) => navigate({ account: e.target.value })}
+            >
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({a.email})
+                </option>
+              ))}
+            </Select>
+            <AccountStatusBadge status={effectiveStatus} />
+          </div>
+
+          {/* Mode switcher + Popover Rentang Tanggal 2-Klik */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div ref={rangePopoverRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setRangePopoverOpen((o) => !o)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  mode === "range"
+                    ? "border-[#F9531E] bg-[#FFF7ED] text-[#EA580C]"
+                    : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-[#FDBA74] hover:bg-[#FFF7ED]"
+                }`}
+              >
+                <CalendarRange className="h-3.5 w-3.5 text-[#F9531E]" />
+                <span>
+                  {mode === "range"
+                    ? `${formatDateStrShort(rangeStart)} – ${formatDateStrShort(
+                        rangeEnd
+                      )}`
+                    : "Pilih Rentang Tanggal"}
+                </span>
+              </button>
+
+              {rangePopoverOpen && (
+                <div className="absolute left-0 right-auto sm:left-auto sm:right-0 mt-2 w-[min(calc(100vw-2rem),20rem)] z-40 rounded-2xl bg-white shadow-sm">
+                  <CalendarRangePicker
+                    startDate={mode === "range" ? rangeStart : todayWib}
+                    endDate={mode === "range" ? rangeEnd : todayWib}
+                    todayWib={todayWib}
+                    onRangeChange={(s, e) => {
+                      setRangePopoverOpen(false);
+                      navigate({
+                        mode: "range",
+                        start: s,
+                        end: e,
+                        year: Number(s.slice(0, 4)),
+                        month: Number(s.slice(5, 7)),
+                      });
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="inline-flex rounded-full border border-[#E4E4E7] bg-[#FAFAFA] p-1">
+              {(
+                [
+                  { id: "monthly", label: "Bulanan" },
+                  { id: "weekly", label: "Mingguan" },
+                  { id: "daily", label: "Harian" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => navigate({ mode: m.id })}
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    mode === m.id
+                      ? "bg-[#F9531E] text-white"
+                      : "text-[#52525B] hover:text-[#EA580C]"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => stepMonth(-1)}
+              aria-label="Bulan sebelumnya"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <div className="flex items-center gap-1.5 text-sm font-bold text-[#18181B]">
+              <CalendarIcon className="h-4 w-4 text-[#F9531E]" />
+              <span>
+                {mode === "range"
+                  ? `${formatDateStrShort(rangeStart)} – ${formatDateStrShort(
+                      rangeEnd
+                    )}`
+                  : `${getMonthNameId(month)} ${year}`}
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => stepMonth(1)}
+              aria-label="Bulan berikutnya"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+
+            {mode === "weekly" && (
+              <Select
+                aria-label="Pilih blok minggu"
+                className="ml-0 sm:ml-2 w-full sm:w-44"
+                value={String(activeWeekBlock.weekNumber)}
+                onChange={(e) => navigate({ week: Number(e.target.value) })}
+              >
+                {weekBlocks.map((b) => (
+                  <option key={b.weekNumber} value={String(b.weekNumber)}>
+                    {b.label} (Tgl {b.startDay}–{b.endDay})
+                  </option>
+                ))}
+              </Select>
+            )}
+
+            {mode === "daily" && (
+              <input
+                type="date"
+                aria-label="Pilih tanggal harian"
+                className="ml-0 sm:ml-2 h-9 w-full sm:w-auto rounded-xl border border-[#E4E4E7] px-2.5 text-xs"
+                value={dayStr}
+                onChange={(e) =>
+                  e.target.value && navigate({ day: e.target.value })
+                }
+              />
+            )}
+          </div>
+
+          {/* Legenda */}
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#FDBA74] bg-[#FFEDD5] px-2.5 py-0.5 font-medium text-[#9A3412]">
+              LOGIN
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#86EFAC] bg-[#DCFCE7] px-2.5 py-0.5 font-medium text-[#166534]">
+              AKTIF
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-2.5 py-0.5 font-medium text-[#92400E]">
+              LOGOUT
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 font-medium text-[#C2410C]">
+              TERJADWAL
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 font-medium text-[#52525B]">
+              KOSONG
+            </span>
+          </div>
+        </div>
+      </Card>
+
+      {/* Banner bantuan klik 2x pada grid kalender */}
+      {gridRangeDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-2.5 text-xs text-[#9A3412]">
+          <span>
+            Awal rentang dipilih:{" "}
+            <strong>
+              Slot {gridRangeDraft.slotNumber} •{" "}
+              {formatDateStrShort(gridRangeDraft.startDate)}
+            </strong>
+            . Klik tanggal akhir pada <strong>Slot {gridRangeDraft.slotNumber}</strong>{" "}
+            untuk menerapkan rentang (mis. 1–6 Nov).
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                const draft = gridRangeDraft;
+                setGridRangeDraft(null);
+                setEditingLog(null);
+                setPrefill({
+                  accountId: account.id,
+                  slotId: draft.slotId,
+                  loginDate: draft.startDate,
+                  loginTime: "09:00",
+                });
+                setFormOpen(true);
+              }}
+            >
+              Isi Tanggal Ini Saja
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setGridRangeDraft(null)}
+            >
+              Batal
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!isEligibleForNewLog && (
+        <div className="flex items-center gap-2 rounded-2xl border border-[#FCA5A5] bg-[#FEE2E2] px-4 py-2.5 text-xs font-medium text-[#991B1B]">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>
+            Akun berstatus <strong>{effectiveStatus}</strong>. Kalender tetap
+            dapat dibaca, tetapi penambahan jadwal baru dinonaktifkan.
+          </span>
+        </div>
+      )}
+
+      {/* Grid Bulanan / Mingguan / Rentang */}
+      {mode !== "daily" ? (
+        <Card className="overflow-hidden">
+          <div className="md:hidden border-b border-[#E4E4E7] bg-[#FFF7ED]/70 px-3 py-1.5 text-[11px] font-medium text-[#9A3412]">
+            Geser tabel ke samping untuk melihat semua tanggal & slot →
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                {mode === "monthly" && (
+                  <tr className="bg-[#FFF7ED] text-[#9A3412]">
+                    <th className="sticky left-0 z-20 min-w-[90px] border border-[#E4E4E7] bg-[#FFF7ED] px-3 py-2 text-left">
+                      Blok Minggu
+                    </th>
+                    {weekBlocks.map((b) => (
+                      <th
+                        key={b.weekNumber}
+                        colSpan={b.dates.length}
+                        className="border border-[#E4E4E7] px-2 py-1.5 text-center font-semibold"
+                      >
+                        {b.label} ({b.startDay}–{b.endDay})
+                      </th>
+                    ))}
+                  </tr>
+                )}
+                <tr className="bg-[#F9531E] text-white">
+                  <th className="sticky left-0 z-20 min-w-[90px] border border-[#FDBA74] bg-[#F9531E] px-3 py-2 text-left font-semibold">
+                    Slot
+                  </th>
+                  {visibleDates.map((d) => {
+                    const dayNum =
+                      mode === "range"
+                        ? formatDateStrShort(d).slice(0, 6)
+                        : d.slice(8, 10);
+                    const isToday = d === todayWib;
+                    return (
+                      <th
+                        key={d}
+                        className={`min-w-[84px] border border-[#FDBA74] px-2 py-2 text-center font-semibold ${
+                          isToday ? "bg-[#C2410C] underline" : ""
+                        }`}
+                      >
+                        {dayNum}
+                        {isToday ? " (Hari ini)" : ""}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {slots.map((slot) => (
+                  <tr key={slot.id}>
+                    <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-2.5 font-semibold text-[#18181B]">
+                      Slot {slot.slot_number}
+                    </td>
+                    {visibleDates.map((d) => {
+                      const { start, end } = getWibDayBoundsUtc(d);
+                      const dStart = start.getTime();
+                      const dEnd = end.getTime();
+
+                      const activeInDay = logs.filter((l) => {
+                        if (l.slot_id !== slot.id) return false;
+                        const ls = new Date(l.login_at).getTime();
+                        const le = new Date(l.logout_at).getTime();
+                        return ls < dEnd && le > dStart;
+                      });
+
+                      const midnightLogout = logs.filter((l) => {
+                        if (l.slot_id !== slot.id) return false;
+                        const le = new Date(l.logout_at).getTime();
+                        return le === dStart;
+                      });
+
+                      const isToday = d === todayWib;
+                      const isRangeDraftCell =
+                        gridRangeDraft?.slotId === slot.id &&
+                        gridRangeDraft?.startDate === d;
+
+                      if (activeInDay.length === 0 && midnightLogout.length === 0) {
+                        return (
+                          <td
+                            key={d}
+                            onClick={() =>
+                              handleEmptyCellClick(slot.id, slot.slot_number, d)
+                            }
+                            className={`border border-[#E4E4E7] px-1.5 py-2 text-center text-[11px] transition-colors ${
+                              isRangeDraftCell
+                                ? "bg-[#F9531E] text-white font-bold cursor-pointer"
+                                : isEligibleForNewLog
+                                  ? "text-[#A1A1AA] hover:bg-[#FFF7ED] cursor-pointer"
+                                  : "bg-[#F4F4F5]/60 text-[#A1A1AA]"
+                            } ${
+                              isToday && !isRangeDraftCell
+                                ? "ring-1 ring-inset ring-[#F9531E]"
+                                : ""
+                            }`}
+                            title={
+                              isEligibleForNewLog
+                                ? `Klik 2x untuk pilih rentang pada Slot ${slot.slot_number} (mulai ${d})`
+                                : "Akun tidak aktif"
+                            }
+                          >
+                            {isRangeDraftCell ? "AWAL" : "—"}
+                          </td>
+                        );
+                      }
+
+                      if (activeInDay.length === 0 && midnightLogout.length > 0) {
+                        return (
+                          <td
+                            key={d}
+                            onClick={() =>
+                              setDetailLogs({
+                                slotNumber: slot.slot_number,
+                                dateLabel: d,
+                                items: midnightLogout,
+                              })
+                            }
+                            className="border border-[#E4E4E7] bg-[#FEF3C7] px-1.5 py-1.5 text-center cursor-pointer hover:opacity-90"
+                          >
+                            <div className="font-semibold text-[#92400E]">
+                              LOGOUT 00:00
+                            </div>
+                            <div className="truncate text-[10px]">
+                              {midnightLogout[0].customer_name}
+                            </div>
+                          </td>
+                        );
+                      }
+
+                      if (activeInDay.length > 1) {
+                        return (
+                          <td
+                            key={d}
+                            onClick={() =>
+                              setDetailLogs({
+                                slotNumber: slot.slot_number,
+                                dateLabel: d,
+                                items: activeInDay,
+                              })
+                            }
+                            className="border border-[#E4E4E7] bg-[#DCFCE7] px-1.5 py-1.5 text-center cursor-pointer hover:opacity-90"
+                          >
+                            <div className="inline-block rounded-full bg-[#EA580C] px-2 py-0.5 text-[10px] font-bold text-white">
+                              MULTI ({activeInDay.length})
+                            </div>
+                            <div className="mt-0.5 truncate text-[10px] font-medium text-[#166534]">
+                              Klik detail
+                            </div>
+                          </td>
+                        );
+                      }
+
+                      const log = activeInDay[0];
+                      const lStart = new Date(log.login_at).getTime();
+                      const lEnd = new Date(log.logout_at).getTime();
+                      const isLoginDay = lStart >= dStart && lStart < dEnd;
+                      const isLogoutDay = lEnd > dStart && lEnd <= dEnd;
+                      const isFuture = lStart > now.getTime();
+
+                      let cellBg = "bg-[#DCFCE7] text-[#166534]";
+                      let tag = "AKTIF";
+                      if (isFuture && isLoginDay) {
+                        cellBg = "bg-[#FFF7ED] text-[#C2410C]";
+                        tag = `TERJADWAL ${getWibParts(log.login_at).timeStr}`;
+                      } else if (isLoginDay && isLogoutDay) {
+                        cellBg = "bg-[#FFEDD5] text-[#9A3412]";
+                        tag = `${getWibParts(log.login_at).timeStr}–${getWibParts(log.logout_at).timeStr}`;
+                      } else if (isLoginDay) {
+                        cellBg = "bg-[#FFEDD5] text-[#9A3412]";
+                        tag = `IN ${getWibParts(log.login_at).timeStr}`;
+                      } else if (isLogoutDay) {
+                        cellBg = "bg-[#FEF3C7] text-[#92400E]";
+                        tag = `OUT ${getWibParts(log.logout_at).timeStr}`;
+                      }
+
+                      return (
+                        <td
+                          key={d}
+                          onClick={() =>
+                            setDetailLogs({
+                              slotNumber: slot.slot_number,
+                              dateLabel: d,
+                              items: activeInDay,
+                            })
+                          }
+                          className={`border border-[#E4E4E7] px-1.5 py-1.5 cursor-pointer hover:opacity-90 ${cellBg} ${
+                            isToday ? "ring-1 ring-inset ring-[#F9531E]" : ""
+                          }`}
+                        >
+                          <div className="font-bold text-[10px] whitespace-nowrap">
+                            {tag}
+                          </div>
+                          <div className="truncate font-medium text-[11px]">
+                            {log.customer_name}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+
+                {/* Baris Rekap Harian */}
+                {(["Terisi", "Kosong", "Login", "Logout"] as const).map(
+                  (metric) => (
+                    <tr key={metric} className="bg-[#FAFAFA] font-semibold">
+                      <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-1.5 text-[#18181B]">
+                        {metric}
+                      </td>
+                      {visibleDates.map((d) => {
+                        const { start, end } = getWibDayBoundsUtc(d);
+                        const dStart = start.getTime();
+                        const dEnd = end.getTime();
+                        const occupiedSlots = new Set(
+                          logs
+                            .filter((l) => {
+                              const ls = new Date(l.login_at).getTime();
+                              const le = new Date(l.logout_at).getTime();
+                              return ls < dEnd && le > dStart;
+                            })
+                            .map((l) => l.slot_id)
+                        ).size;
+                        const logins = logs.filter((l) => {
+                          const ls = new Date(l.login_at).getTime();
+                          return ls >= dStart && ls < dEnd;
+                        }).length;
+                        const logouts = logs.filter((l) => {
+                          const le = new Date(l.logout_at).getTime();
+                          return le >= dStart && le < dEnd;
+                        }).length;
+
+                        const val =
+                          metric === "Terisi"
+                            ? occupiedSlots
+                            : metric === "Kosong"
+                              ? Math.max(0, 5 - occupiedSlots)
+                              : metric === "Login"
+                                ? logins
+                                : logouts;
+
+                        return (
+                          <td
+                            key={d}
+                            className="border border-[#E4E4E7] px-2 py-1.5 text-center"
+                          >
+                            {val}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  )
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        /* Mode Harian: Timeline 00:00–24:00 WIB */
+        <Card className="overflow-hidden">
+          <div className="border-b border-[#E4E4E7] bg-[#FFF7ED] px-4 py-2.5 text-sm font-semibold text-[#9A3412]">
+            Timeline Harian WIB — {dayStr}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F9531E] text-white">
+                  <th className="sticky left-0 z-20 min-w-[84px] border border-[#FDBA74] bg-[#F9531E] px-3 py-2 text-left">
+                    Slot
+                  </th>
+                  {Array.from({ length: 24 }, (_, h) => (
+                    <th
+                      key={h}
+                      className="min-w-[44px] border border-[#FDBA74] px-1 py-2 text-center font-medium"
+                    >
+                      {String(h).padStart(2, "0")}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {slots.map((slot) => {
+                  const { start } = getWibDayBoundsUtc(dayStr);
+                  const dStart = start.getTime();
+                  return (
+                    <tr key={slot.id}>
+                      <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-3 font-semibold text-[#18181B]">
+                        Slot {slot.slot_number}
+                      </td>
+                      {Array.from({ length: 24 }, (_, h) => {
+                        const hStart = dStart + h * 3600 * 1000;
+                        const hEnd = hStart + 3600 * 1000;
+                        const hit = logs.filter((l) => {
+                          if (l.slot_id !== slot.id) return false;
+                          const ls = new Date(l.login_at).getTime();
+                          const le = new Date(l.logout_at).getTime();
+                          return ls < hEnd && le > hStart;
+                        });
+                        if (hit.length === 0) {
+                          return (
+                            <td
+                              key={h}
+                              onClick={() =>
+                                handleEmptyCellClick(
+                                  slot.id,
+                                  slot.slot_number,
+                                  dayStr,
+                                  `${String(h).padStart(2, "0")}:00`
+                                )
+                              }
+                              className={`border border-[#E4E4E7] px-1 py-2 ${
+                                isEligibleForNewLog
+                                  ? "hover:bg-[#FFF7ED] cursor-pointer"
+                                  : "bg-[#F4F4F5]/60"
+                              }`}
+                            />
+                          );
+                        }
+                        return (
+                          <td
+                            key={h}
+                            onClick={() =>
+                              setDetailLogs({
+                                slotNumber: slot.slot_number,
+                                dateLabel: `${dayStr} ${String(h).padStart(2, "0")}:00 WIB`,
+                                items: hit,
+                              })
+                            }
+                            title={hit.map((x) => x.customer_name).join(", ")}
+                            className="border border-[#E4E4E7] bg-[#DCFCE7] px-1 py-2 text-center font-semibold text-[#166534] cursor-pointer"
+                          >
+                            {hit.length > 1 ? `M(${hit.length})` : "●"}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Detail Dialog */}
+      <Dialog
+        open={Boolean(detailLogs)}
+        onClose={() => setDetailLogs(null)}
+        title={
+          detailLogs
+            ? `Detail Jadwal — Slot ${detailLogs.slotNumber} (${detailLogs.dateLabel})`
+            : ""
+        }
+      >
+        {detailLogs && (
+          <div className="space-y-3">
+            {detailLogs.items.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border border-[#E4E4E7] bg-[#FFF7ED]/40 p-3 text-sm space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#18181B]">
+                    {item.customer_name}
+                  </span>
+                  <AccessStatusBadge
+                    status={computeAccessStatus(
+                      now,
+                      item.login_at,
+                      item.logout_at
+                    )}
+                  />
+                </div>
+                <p className="text-xs text-[#71717A]">
+                  Lokasi: {item.location} • Paket: {item.package_type}
+                </p>
+                <p className="text-xs">
+                  Login: <strong>{formatWibDateTime(item.login_at)}</strong>
+                </p>
+                <p className="text-xs">
+                  Logout: <strong>{formatWibDateTime(item.logout_at)}</strong>
+                </p>
+                <div className="flex items-center justify-between pt-2">
+                  <a
+                    href={formatWaLink(item.whatsapp_number)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] hover:underline"
+                  >
+                    WA: {item.whatsapp_number} <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const rel = toRelationLog(item, detailLogs.slotNumber);
+                      setDetailLogs(null);
+                      setEditingLog(rel);
+                      setFormOpen(true);
+                    }}
+                  >
+                    Edit Jadwal
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
+
+      <AccessLogFormDialog
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        accounts={accounts}
+        editingLog={editingLog}
+        prefill={prefill}
+        todayWib={todayWib}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,136 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getAuthContext } from "@/lib/auth/session";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { formatWibDateTime } from "@/lib/time/wib";
+import type { AppNotification, NotificationType } from "@/types/domain";
+
+/**
+ * Sinkronkan notifikasi in-app untuk log aktif / baru berakhir milik admin saat ini.
+ * Menggunakan dedup key (user_id, access_log_id, scheduled_logout_at, notification_type).
+ * Tidak mengirim WA/email otomatis dan tidak menyertakan nomor WA lengkap.
+ */
+export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
+  const ctx = await getAuthContext();
+  if (ctx.status !== "ok") return [];
+
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) return [];
+
+  const now = new Date();
+  const in24h = new Date(now.getTime() + 24 * 3600 * 1000).toISOString();
+  const past48h = new Date(now.getTime() - 48 * 3600 * 1000).toISOString();
+
+  // Ambil log non-arsip yang logout-nya dalam rentang [-48h, +24h] dan sudah mulai
+  const { data: logs } = await supabase
+    .from("access_logs")
+    .select(
+      "id, customer_name, login_at, logout_at, slot:account_slots(slot_number, account:accounts(name))"
+    )
+    .is("deleted_at", null)
+    .lte("login_at", now.toISOString())
+    .gte("logout_at", past48h)
+    .lte("logout_at", in24h)
+    .limit(50);
+
+  if (logs && logs.length > 0) {
+    const candidates: Array<{
+      user_id: string;
+      access_log_id: string;
+      scheduled_logout_at: string;
+      notification_type: NotificationType;
+      title: string;
+      message: string;
+    }> = [];
+
+    for (const row of logs) {
+      const logoutMs = new Date(row.logout_at).getTime();
+      const diffHours = (logoutMs - now.getTime()) / 3600000;
+      const slotRel = Array.isArray(row.slot) ? row.slot[0] : row.slot;
+      const accRel = slotRel
+        ? Array.isArray(slotRel.account)
+          ? slotRel.account[0]
+          : slotRel.account
+        : null;
+      const slotNum = slotRel?.slot_number ?? "?";
+      const accName = accRel?.name ?? "Akun";
+
+      let type: NotificationType | null = null;
+      let title = "";
+      if (diffHours <= 0) {
+        type = "expired";
+        title = "Masa akses jadwal berakhir";
+      } else if (diffHours <= 1) {
+        type = "1h";
+        title = "Jadwal berakhir dalam 1 jam";
+      } else if (diffHours <= 6) {
+        type = "6h";
+        title = "Jadwal berakhir dalam 6 jam";
+      } else if (diffHours <= 24) {
+        type = "24h";
+        title = "Jadwal berakhir dalam 24 jam";
+      }
+
+      if (type) {
+        candidates.push({
+          user_id: ctx.profile.id,
+          access_log_id: row.id,
+          scheduled_logout_at: row.logout_at,
+          notification_type: type,
+          title,
+          message: `${row.customer_name} (${accName} Slot ${slotNum}) — ${formatWibDateTime(row.logout_at)}`,
+        });
+      }
+    }
+
+    if (candidates.length > 0) {
+      await supabase
+        .from("notifications")
+        .upsert(candidates, {
+          onConflict:
+            "user_id,access_log_id,scheduled_logout_at,notification_type",
+          ignoreDuplicates: true,
+        });
+    }
+  }
+
+  const { data: notifs } = await supabase
+    .from("notifications")
+    .select("*")
+    .eq("user_id", ctx.profile.id)
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  return (notifs ?? []) as AppNotification[];
+}
+
+export async function markNotificationRead(id: string) {
+  const ctx = await getAuthContext();
+  if (ctx.status !== "ok") return;
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) return;
+
+  await supabase
+    .from("notifications")
+    .update({ is_read: true })
+    .eq("id", id)
+    .eq("user_id", ctx.profile.id);
+
+  revalidatePath("/", "layout");
+}
+
+export async function markAllNotificationsRead() {
+  const ctx = await getAuthContext();
+  if (ctx.status !== "ok") return;
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) return;
+
+  await supabase
+    .from("notifications")
+    .update({ is_read: true })
+    .eq("user_id", ctx.profile.id)
+    .eq("is_read", false);
+
+  revalidatePath("/", "layout");
+}
