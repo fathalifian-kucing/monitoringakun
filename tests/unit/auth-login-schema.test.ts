@@ -4,32 +4,28 @@ import {
   resolveInternalAuthEmail,
 } from "@/lib/validation/schemas";
 
-describe("Validasi Login Berbasis Username", () => {
-  it("Menerima username tanpa email dan password pendek seperti kucing / 123", () => {
-    const parsed = loginSchema.safeParse({
+describe("Validasi Login Berbasis Username / Email", () => {
+  it("Menerima username tanpa email maupun email lengkap", () => {
+    const u = loginSchema.safeParse({
       username: "kucing",
       password: "123",
     });
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.username).toBe("kucing");
-      expect(parsed.data.password).toBe("123");
-    }
+    expect(u.success).toBe(true);
+
+    const e = loginSchema.safeParse({
+      username: "fathalifian@gmail.com",
+      password: "12345Sapii",
+    });
+    expect(e.success).toBe(true);
   });
 
-  it("Menolak username kosong, terlalu pendek, atau mengandung spasi/@", () => {
+  it("Menolak username kosong, terlalu pendek, atau mengandung spasi", () => {
     expect(loginSchema.safeParse({ username: "", password: "123" }).success).toBe(
       false
     );
     expect(loginSchema.safeParse({ username: "a", password: "123" }).success).toBe(
       false
     );
-    expect(
-      loginSchema.safeParse({
-        username: "kucing@gmail.com",
-        password: "123",
-      }).success
-    ).toBe(false);
     expect(
       loginSchema.safeParse({
         username: "kucing manis",
@@ -44,12 +40,12 @@ describe("Validasi Login Berbasis Username", () => {
     ).toBe(false);
   });
 
-  it("Memetakan username menjadi email internal konsisten", () => {
+  it("Memetakan username menjadi email internal dan mempertahankan email asli", () => {
     expect(resolveInternalAuthEmail("  Kucing ")).toBe(
       "kucing@ngampus.internal"
     );
-    expect(resolveInternalAuthEmail("admin.ngampus_1")).toBe(
-      "admin.ngampus_1@ngampus.internal"
+    expect(resolveInternalAuthEmail("fathalifian@gmail.com")).toBe(
+      "fathalifian@gmail.com"
     );
   });
 });

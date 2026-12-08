@@ -11,33 +11,6 @@ const HIGHLIGHTS = [
   "Rekap laporan okupansi & ekspor data Excel/CSV secara aman",
 ] as const;
 
-function NgampusBrandMark() {
-  return (
-    <svg
-      viewBox="0 0 36 36"
-      fill="none"
-      className="h-6 w-6"
-      aria-hidden="true"
-    >
-      <path
-        d="M18 5.5L4.5 12L18 18.5L31.5 12L18 5.5Z"
-        fill="currentColor"
-      />
-      <path
-        d="M9.5 16.5V23.2C9.5 25.4 13.3 28 18 28C22.7 28 26.5 25.4 26.5 23.2V16.5L18 20.6L9.5 16.5Z"
-        fill="currentColor"
-        fillOpacity="0.9"
-      />
-      <path
-        d="M29.5 14V23"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export default async function LoginPage({
   searchParams,
 }: {
@@ -72,18 +45,13 @@ export default async function LoginPage({
 
         {/* Top Brand Bar */}
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF6A33] to-[#EA430F] text-white shadow-[0_10px_24px_-6px_rgba(249,83,30,0.48)]">
-              <NgampusBrandMark />
+          <div className="flex items-center gap-2.5">
+            <span className="text-xl sm:text-[22px] font-extrabold tracking-tight text-[#18181B]">
+              ngampus.co.id
             </span>
-            <div className="flex items-center gap-2.5">
-              <span className="text-xl sm:text-[22px] font-extrabold tracking-tight text-[#18181B]">
-                ngampus.co.id
-              </span>
-              <span className="hidden sm:inline-flex items-center rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#C2410C]">
-                Monitoring Internal
-              </span>
-            </div>
+            <span className="inline-flex items-center rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#C2410C]">
+              Monitoring Internal
+            </span>
           </div>
         </div>
 

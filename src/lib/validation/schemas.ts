@@ -143,11 +143,11 @@ export const loginSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(2, "Username minimal 2 karakter.")
-    .max(64, "Username maksimal 64 karakter.")
+    .min(2, "Username atau email minimal 2 karakter.")
+    .max(255, "Username atau email terlalu panjang.")
     .regex(
-      /^[a-zA-Z0-9._-]+$/,
-      "Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung."
+      /^[a-zA-Z0-9._@+-]+$/,
+      "Username atau email tidak boleh mengandung spasi atau karakter khusus."
     ),
   password: z
     .string()
@@ -157,7 +157,8 @@ export const loginSchema = z.object({
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
 
-export function resolveInternalAuthEmail(username: string): string {
-  const clean = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
-  return `${clean}@ngampus.internal`;
+export function resolveInternalAuthEmail(usernameOrEmail: string): string {
+  const clean = usernameOrEmail.trim().toLowerCase();
+  if (clean.includes("@")) return clean;
+  return `${clean.replace(/[^a-z0-9._-]/g, "")}@ngampus.internal`;
 }

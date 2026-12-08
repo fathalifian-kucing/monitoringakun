@@ -176,7 +176,7 @@ export function LoginForm({
           htmlFor="username"
           className="text-sm font-semibold text-[#18181B] mb-2"
         >
-          Username
+          Username atau Email
         </Label>
         <div className="relative">
           <User
@@ -187,7 +187,7 @@ export function LoginForm({
             id="username"
             type="text"
             autoComplete="username"
-            placeholder="Masukkan username"
+            placeholder="Masukkan username atau email"
             className="h-12 rounded-xl border-[#E4E4E7] bg-[#F8FAFC] pl-11 pr-4 text-[15px] font-medium text-[#18181B] placeholder:font-normal placeholder:text-[#A1A1AA] focus:bg-white focus:ring-4 focus:ring-[#F9531E]/10"
             {...register("username")}
           />

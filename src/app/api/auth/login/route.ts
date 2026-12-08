@@ -40,23 +40,25 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const cleanUsername = parsed.data.username.trim().toLowerCase();
-  let targetEmail = resolveInternalAuthEmail(cleanUsername);
+  const cleanIdentifier = parsed.data.username.trim().toLowerCase();
+  let targetEmail = resolveInternalAuthEmail(cleanIdentifier);
 
-  try {
-    const { data: resolvedEmail, error: rpcError } = await supabase.rpc(
-      "resolve_login_email",
-      { p_username: cleanUsername }
-    );
-    if (
-      !rpcError &&
-      typeof resolvedEmail === "string" &&
-      resolvedEmail.includes("@")
-    ) {
-      targetEmail = resolvedEmail;
+  if (!cleanIdentifier.includes("@")) {
+    try {
+      const { data: resolvedEmail, error: rpcError } = await supabase.rpc(
+        "resolve_login_email",
+        { p_username: cleanIdentifier }
+      );
+      if (
+        !rpcError &&
+        typeof resolvedEmail === "string" &&
+        resolvedEmail.includes("@")
+      ) {
+        targetEmail = resolvedEmail;
+      }
+    } catch {
+      // Fallback ke email internal standar bila RPC belum dimigrasi
     }
-  } catch {
-    // Fallback ke email internal standar bila RPC belum dimigrasi
   }
 
   try {
