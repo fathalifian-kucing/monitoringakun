@@ -33,14 +33,16 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
+  // Gunakan getSession() di proxy/middleware untuk routing cepat tanpa round-trip jaringan berulang;
+  // verifikasi penuh auth.getUser() & keanggotaan tetap dijalankan di Server Component (React.cache).
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
   const pathname = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
 
-  if (!user && !isPublic && pathname !== "/") {
+  if (!session && !isPublic && pathname !== "/") {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);
@@ -48,7 +50,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (
-    user &&
+    session &&
     pathname === "/login" &&
     !request.nextUrl.searchParams.has("unauthorized") &&
     !request.nextUrl.searchParams.has("setup")
@@ -56,7 +58,7 @@ export async function updateSession(request: NextRequest) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("is_active")
-      .eq("id", user.id)
+      .eq("id", session.user.id)
       .maybeSingle();
 
     if (profile?.is_active) {

@@ -154,7 +154,7 @@ export function LogoutScheduleView({
                         {log.customer_name}
                       </p>
                       <p className="text-xs text-[#71717A]">
-                        {log.account_name} • Slot {log.slot_number}
+                        {log.account_name} • User {log.slot_number}
                       </p>
                     </div>
                     <AccessStatusBadge
@@ -201,7 +201,7 @@ export function LogoutScheduleView({
               <thead className="bg-[#FFF7ED] text-[#9A3412]">
                 <tr>
                   <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Akun & Slot
+                    Akun & User
                   </th>
                   <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
                     Pengguna
@@ -231,7 +231,7 @@ export function LogoutScheduleView({
                           {log.account_name}
                         </p>
                         <p className="text-xs text-[#71717A]">
-                          Slot {log.slot_number}
+                          User {log.slot_number}
                         </p>
                       </td>
                       <td className="px-4 py-3 font-medium">

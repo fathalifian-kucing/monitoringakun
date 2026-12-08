@@ -38,6 +38,11 @@ export const accountSchema = z
     expirationDate: z
       .string()
       .refine(isValidCalendarDate, "Tanggal akhir langganan tidak valid."),
+    slotCapacity: z
+      .number({ error: "Kapasitas user harus berupa angka." })
+      .int("Kapasitas user harus bilangan bulat.")
+      .min(1, "Minimal 1 user per akun.")
+      .max(50, "Maksimal 50 user per akun."),
     status: z.enum(ACCOUNT_STATUSES, {
       error: "Status akun tidak valid.",
     }),

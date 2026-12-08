@@ -183,7 +183,7 @@ export function CalendarView({
     return (
       <EmptyState
         title="Belum ada akun Claude"
-        description="Tambahkan akun Claude terlebih dahulu di menu Daftar Akun untuk melihat kalender 5 slot."
+        description="Tambahkan akun Claude terlebih dahulu di menu Daftar Akun untuk melihat kalender user."
       />
     );
   }
@@ -256,11 +256,11 @@ export function CalendarView({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
-            Kalender Monitoring 5 Slot
+            Kalender Monitoring User
           </h1>
           <p className="text-sm text-[#71717A]">
             Pilih rentang tanggal dengan 2 kali klik pada kalender atau grid
-            slot (WIB).
+            user (WIB).
           </p>
         </div>
 
@@ -471,10 +471,10 @@ export function CalendarView({
           <span>
             Awal rentang dipilih:{" "}
             <strong>
-              Slot {gridRangeDraft.slotNumber} •{" "}
+              User {gridRangeDraft.slotNumber} •{" "}
               {formatDateStrShort(gridRangeDraft.startDate)}
             </strong>
-            . Klik tanggal akhir pada <strong>Slot {gridRangeDraft.slotNumber}</strong>{" "}
+            . Klik tanggal akhir pada <strong>User {gridRangeDraft.slotNumber}</strong>{" "}
             untuk menerapkan rentang (mis. 1–6 Nov).
           </span>
           <div className="flex flex-wrap items-center gap-2">
@@ -520,7 +520,7 @@ export function CalendarView({
       {mode !== "daily" ? (
         <Card className="overflow-hidden">
           <div className="md:hidden border-b border-[#E4E4E7] bg-[#FFF7ED]/70 px-3 py-1.5 text-[11px] font-medium text-[#9A3412]">
-            Geser tabel ke samping untuk melihat semua tanggal & slot →
+            Geser tabel ke samping untuk melihat semua tanggal & user →
           </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
@@ -543,7 +543,7 @@ export function CalendarView({
                 )}
                 <tr className="bg-[#F9531E] text-white">
                   <th className="sticky left-0 z-20 min-w-[90px] border border-[#FDBA74] bg-[#F9531E] px-3 py-2 text-left font-semibold">
-                    Slot
+                    User
                   </th>
                   {visibleDates.map((d) => {
                     const dayNum =
@@ -569,7 +569,7 @@ export function CalendarView({
                 {slots.map((slot) => (
                   <tr key={slot.id}>
                     <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-2.5 font-semibold text-[#18181B]">
-                      Slot {slot.slot_number}
+                      User {slot.slot_number}
                     </td>
                     {visibleDates.map((d) => {
                       const { start, end } = getWibDayBoundsUtc(d);
@@ -614,7 +614,7 @@ export function CalendarView({
                             }`}
                             title={
                               isEligibleForNewLog
-                                ? `Klik 2x untuk pilih rentang pada Slot ${slot.slot_number} (mulai ${d})`
+                                ? `Klik 2x untuk pilih rentang pada User ${slot.slot_number} (mulai ${d})`
                                 : "Akun tidak aktif"
                             }
                           >
@@ -751,7 +751,7 @@ export function CalendarView({
                           metric === "Terisi"
                             ? occupiedSlots
                             : metric === "Kosong"
-                              ? Math.max(0, 5 - occupiedSlots)
+                              ? Math.max(0, slots.length - occupiedSlots)
                               : metric === "Login"
                                 ? logins
                                 : logouts;
@@ -783,7 +783,7 @@ export function CalendarView({
               <thead>
                 <tr className="bg-[#F9531E] text-white">
                   <th className="sticky left-0 z-20 min-w-[84px] border border-[#FDBA74] bg-[#F9531E] px-3 py-2 text-left">
-                    Slot
+                    User
                   </th>
                   {Array.from({ length: 24 }, (_, h) => (
                     <th
@@ -802,7 +802,7 @@ export function CalendarView({
                   return (
                     <tr key={slot.id}>
                       <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-3 font-semibold text-[#18181B]">
-                        Slot {slot.slot_number}
+                        User {slot.slot_number}
                       </td>
                       {Array.from({ length: 24 }, (_, h) => {
                         const hStart = dStart + h * 3600 * 1000;
@@ -865,7 +865,7 @@ export function CalendarView({
         onClose={() => setDetailLogs(null)}
         title={
           detailLogs
-            ? `Detail Jadwal — Slot ${detailLogs.slotNumber} (${detailLogs.dateLabel})`
+            ? `Detail Jadwal — User ${detailLogs.slotNumber} (${detailLogs.dateLabel})`
             : ""
         }
       >

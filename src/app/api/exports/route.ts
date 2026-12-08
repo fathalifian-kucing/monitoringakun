@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
   const rangeStart = getWibDayBoundsUtc(days[0]).start.toISOString();
   const rangeEnd = getWibDayBoundsUtc(days[days.length - 1]).end.toISOString();
 
-  let accQuery = supabase.from("accounts").select("id, name");
+  let accQuery = supabase.from("accounts").select("id, name, slot_capacity");
   if (accountId !== "ALL") {
     accQuery = accQuery.eq("id", accountId);
   }
@@ -120,7 +120,7 @@ export async function GET(request: NextRequest) {
     const headers = [
       "ID Log",
       "Akun",
-      "Slot",
+      "User",
       "Nama Pengguna",
       "No. WhatsApp",
       "Lokasi",
@@ -136,7 +136,7 @@ export async function GET(request: NextRequest) {
         [
           l.id,
           l.account_name,
-          `Slot ${l.slot_number}`,
+          `User ${l.slot_number}`,
           l.customer_name,
           l.whatsapp_number,
           l.location,
@@ -162,12 +162,22 @@ export async function GET(request: NextRequest) {
   }
 
   // Format XLSX menggunakan ExcelJS
-  const summary = computePeriodSummary(logs, days, selectedAccounts.length);
+  const totalCapacity = selectedAccounts.reduce(
+    (sum, a) => sum + ((a as { slot_capacity?: number }).slot_capacity ?? 5),
+    0
+  );
+  const summary = computePeriodSummary(
+    logs,
+    days,
+    selectedAccounts.length,
+    totalCapacity
+  );
   const weekBlocks = computeMonthlyWeekBlocks(
     logs,
     year,
     month,
-    selectedAccounts.length
+    selectedAccounts.length,
+    totalCapacity
   );
 
   const wb = new ExcelJS.Workbook();
@@ -184,9 +194,9 @@ export async function GET(request: NextRequest) {
   wsRingkasan.addRow([`Diekspor pada: ${exportTimeWib}`]);
   wsRingkasan.addRow([]);
   wsRingkasan.addRow(["Metrik Bulanan", "Nilai"]);
-  wsRingkasan.addRow(["Kapasitas Nominal (Slot-Hari)", summary.nominalCapacity]);
-  wsRingkasan.addRow(["Slot-Hari Terisi", summary.occupiedSlotDays]);
-  wsRingkasan.addRow(["Slot-Hari Kosong", summary.emptySlotDays]);
+  wsRingkasan.addRow(["Kapasitas Nominal (User-Hari)", summary.nominalCapacity]);
+  wsRingkasan.addRow(["User-Hari Terisi", summary.occupiedSlotDays]);
+  wsRingkasan.addRow(["User-Hari Kosong", summary.emptySlotDays]);
   wsRingkasan.addRow([
     "Okupansi (%)",
     summary.occupancyPercent === null ? "—" : `${summary.occupancyPercent}%`,
@@ -221,7 +231,7 @@ export async function GET(request: NextRequest) {
   wsLog.addRow([
     "ID Log",
     "Akun",
-    "Slot",
+    "User",
     "Nama Pengguna",
     "No. WhatsApp",
     "Lokasi",
@@ -236,7 +246,7 @@ export async function GET(request: NextRequest) {
     const row = wsLog.addRow([
       l.id,
       l.account_name,
-      `Slot ${l.slot_number}`,
+      `User ${l.slot_number}`,
       l.customer_name,
       String(l.whatsapp_number),
       l.location,

@@ -92,4 +92,13 @@ describe("Normalisasi WhatsApp, Agregasi Okupansi, dan Keamanan CSV", () => {
     expect(empty.nominalCapacity).toBe(0);
     expect(empty.occupancyPercent).toBeNull();
   });
+
+  it("Kapasitas User fleksibel (3 user & 4 user): hitung kapasitas nominal sesuai input", () => {
+    const decDays = getWibMonthDays(2026, 12);
+    const summary3 = computePeriodSummary([], decDays, 1, 3);
+    expect(summary3.nominalCapacity).toBe(3 * 31);
+
+    const summary7 = computePeriodSummary([], decDays, 2, 3 + 4);
+    expect(summary7.nominalCapacity).toBe(7 * 31);
+  });
 });

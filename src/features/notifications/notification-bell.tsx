@@ -6,6 +6,7 @@ import { Bell, CheckCheck } from "lucide-react";
 import {
   markAllNotificationsRead,
   markNotificationRead,
+  syncAndFetchNotifications,
 } from "@/features/notifications/actions";
 import type { AppNotification } from "@/types/domain";
 
@@ -15,15 +16,33 @@ export function NotificationBell({
   initialNotifications: AppNotification[];
 }) {
   const [open, setOpen] = React.useState(false);
+  const [syncedItems, setSyncedItems] = React.useState<
+    AppNotification[] | null
+  >(null);
   const [readIds, setReadIds] = React.useState<Set<string>>(() => new Set());
   const containerRef = React.useRef<HTMLDivElement>(null);
 
+  // Sinkronisasi pengingat dilakukan non-blocking di client agar perpindahan tab cepat
+  React.useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      syncAndFetchNotifications()
+        .then((res) => {
+          if (active) setSyncedItems(res);
+        })
+        .catch(() => {});
+    }, 800);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const source = syncedItems ?? initialNotifications;
   const items = React.useMemo(
     () =>
-      initialNotifications.map((n) =>
-        readIds.has(n.id) ? { ...n, is_read: true } : n
-      ),
-    [initialNotifications, readIds]
+      source.map((n) => (readIds.has(n.id) ? { ...n, is_read: true } : n)),
+    [source, readIds]
   );
 
   React.useEffect(() => {
@@ -48,7 +67,7 @@ export function NotificationBell({
   }
 
   async function handleMarkAll() {
-    setReadIds(new Set(initialNotifications.map((n) => n.id)));
+    setReadIds(new Set(items.map((n) => n.id)));
     await markAllNotificationsRead();
   }
 
@@ -76,7 +95,7 @@ export function NotificationBell({
                 Pengingat Jadwal Logout
               </p>
               <p className="text-[11px] text-[#71717A]">
-                Diperbarui saat halaman dibuka/refresh.
+                Diperbarui otomatis saat aplikasi dibuka.
               </p>
             </div>
             {unreadCount > 0 && (

@@ -83,7 +83,7 @@ export function AccountsView({
             Daftar Akun Claude
           </h1>
           <p className="text-sm text-[#71717A]">
-            Kelola akun Claude internal Ngampus (masing-masing 5 slot jadwal).
+            Kelola akun Claude internal Ngampus beserta kapasitas user per akun.
           </p>
         </div>
         <Button
@@ -139,7 +139,7 @@ export function AccountsView({
       {filtered.length === 0 ? (
         <EmptyState
           title="Belum ada akun yang sesuai"
-          description="Tambahkan akun Claude baru untuk mulai mencatat jadwal penggunaan 5 slot."
+          description="Tambahkan akun Claude baru untuk mulai mencatat jadwal penggunaan user."
           action={
             <Button
               onClick={() => {
@@ -185,7 +185,7 @@ export function AccountsView({
                     <div>
                       <span className="text-[#71717A]">Kapasitas:</span>{" "}
                       <strong className="text-[#18181B]">
-                        {acc.slots.length} Slot
+                        {acc.slot_capacity ?? acc.slots.length} User
                       </strong>
                     </div>
                     <div className="col-span-2">
@@ -293,7 +293,7 @@ export function AccountsView({
                           )}
                         </td>
                         <td className="px-4 py-3 text-[#52525B]">
-                          {acc.slots.length} Slot
+                          {acc.slot_capacity ?? acc.slots.length} User
                         </td>
                         <td className="px-4 py-3">
                           <AccountStatusBadge status={effectiveStatus} />

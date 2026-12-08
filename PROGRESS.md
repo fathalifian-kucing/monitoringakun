@@ -12,6 +12,9 @@
   - [x] Fase 7: Notifikasi internal in-app (`NotificationBell`), Pengaturan (`/settings`) dengan manajemen anggota & audit log khusus Owner.
   - [x] Fase 8: `.env.example`, `README.md`, `typecheck`, `lint`, unit test, dan production build.
 - **Keputusan teknis (singkat):**
+  - Optimasi performa navigasi tab: `React.cache()` pada `getAuthContext()` (menghindari 4–5x `auth.getUser()` per request), `getSession()` ringan pada middleware/proxy, sinkronisasi notifikasi dipindah ke background non-blocking di client (`fetchNotificationsFast` di layout), dan penambahan `loading.tsx` skeleton.
+  - Kapasitas User fleksibel per akun (`1–50`, mis. 3/4/5/dst.) melalui `supabase/migrations/0003_flexible_slot_capacity.sql`, input kapasitas pada form akun, dan kalkulasi laporan/okupansi dinamis.
+  - Istilah antarmuka "Slot" diubah menjadi **"User"** (`User 1..N`, `Kalender User`, `User-Hari`, dll.) dengan tetap mempertahankan nama kolom database internal.
   - Tema UI/UX mengikuti gaya Admin `ngampus.co.id` dengan warna **Oren & Putih** (`#F9531E` / `#EA580C`, `#FFF7ED`, `#FFFFFF`, `#E4E4E7`).
   - Pemilihan rentang tanggal memakai `CalendarRangePicker` 2-klik (awal → akhir, mis. 1–6) baik di dialog Tambah/Edit Log maupun di Kalender 5 Slot.
   - Saat menambah pengguna baru, `fetchAccountSlotsStatus` dan `createAccessLogAction` mengunci slot yang berstatus **Terisi** (sedang aktif atau beririsan) sehingga tidak dapat diinput kembali hingga selesai.
@@ -30,7 +33,7 @@
 - **Test dijalankan dan hasil:**
   - `npm run typecheck`: Lulus (0 error).
   - `npm run lint`: Lulus (0 error, 1 warning dari `watch()` React Hook Form).
-  - `npm test`: Lulus — 2 file test, 14/14 unit test (`T01`–`T07`, `T11`–`T19`, `T20`–`T21`, `T25`–`T26`, `T34`).
+  - `npm test`: Lulus — 2 file test, 15/15 unit test (`T01`–`T07`, `T11`–`T19`, `T20`–`T21`, `T25`–`T26`, `T34`, serta kapasitas User fleksibel 3 & 4).
   - `npm run build` (`next build --webpack`): Lulus — semua 12 route & proxy terkompilasi.
   - Verifikasi browser: Halaman `/users`, `/calendar`, `/dashboard`, dan `/accounts` terverifikasi berjalan pada viewport desktop dan smartphone (`390×844` tanpa overflow horizontal, kartu mobile aktif, dan popover kalender pas di layar).
 - **Belum diuji / blocker:**

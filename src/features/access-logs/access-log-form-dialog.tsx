@@ -349,7 +349,7 @@ export function AccessLogFormDialog({
       open={open}
       onClose={onClose}
       title={isEdit ? "Edit Log Pengguna" : "Tambah Log Pengguna"}
-      description="Pilih rentang tanggal dengan 2 kali klik pada kalender (WIB). Slot berstatus Terisi dikunci hingga jadwal selesai."
+      description="Pilih rentang tanggal dengan 2 kali klik pada kalender (WIB). User berstatus Terisi dikunci hingga jadwal selesai."
       maxWidthClass="max-w-2xl"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -370,9 +370,9 @@ export function AccessLogFormDialog({
           <div className="flex items-start gap-2 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] p-3 text-xs font-medium text-[#9A3412]">
             <Lock className="h-4 w-4 shrink-0 mt-0.5 text-[#F9531E]" />
             <span>
-              Semua 5 slot pada akun ini sedang berstatus <strong>Terisi</strong>{" "}
-              (atau beririsan dengan jadwal yang dipilih). Pilih akun lain atau
-              tunggu hingga slot tersedia.
+              Semua {activeSlots.length} user pada akun ini sedang berstatus{" "}
+              <strong>Terisi</strong> (atau beririsan dengan jadwal yang
+              dipilih). Pilih akun lain atau tunggu hingga user tersedia.
             </span>
           </div>
         )}
@@ -404,11 +404,11 @@ export function AccessLogFormDialog({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <Label className="mb-0">
-                Pilih Slot (Slot Terisi tidak dapat diinput kembali)
+                Pilih User (User Terisi tidak dapat diinput kembali)
               </Label>
               {loadingSlots && (
                 <span className="text-[11px] text-[#71717A]">
-                  Memeriksa status slot...
+                  Memeriksa status user...
                 </span>
               )}
             </div>
@@ -431,7 +431,7 @@ export function AccessLogFormDialog({
                     title={
                       blocked && st?.occupiedBy
                         ? `Terisi oleh ${st.occupiedBy} hingga ${st.occupiedUntilWib}`
-                        : `Pilih Slot ${s.slot_number}`
+                        : `Pilih User ${s.slot_number}`
                     }
                     className={`rounded-xl border px-2.5 py-2 text-left text-xs transition-colors ${
                       blocked
@@ -442,7 +442,7 @@ export function AccessLogFormDialog({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 font-bold">
-                      <span>Slot {s.slot_number}</span>
+                      <span>User {s.slot_number}</span>
                       {blocked && <Lock className="h-3 w-3 shrink-0" />}
                     </div>
                     <p

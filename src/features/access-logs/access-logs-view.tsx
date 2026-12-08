@@ -112,6 +112,15 @@ export function AccessLogsView({
     setConfirmOverride(false);
   }
 
+  const maxUserCapacity = React.useMemo(
+    () =>
+      Math.max(
+        5,
+        ...accounts.map((a) => a.slot_capacity ?? a.slots.length ?? 5)
+      ),
+    [accounts]
+  );
+
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
@@ -122,7 +131,7 @@ export function AccessLogsView({
             Log Pengguna
           </h1>
           <p className="text-sm text-[#71717A]">
-            Catatan jadwal akses pengguna per slot (semua waktu dalam WIB).
+            Catatan jadwal akses pengguna per user akun (semua waktu dalam WIB).
           </p>
         </div>
         <Button
@@ -175,16 +184,18 @@ export function AccessLogsView({
           </Select>
 
           <Select
-            aria-label="Filter slot"
+            aria-label="Filter user"
             value={initialSlotNumber || "ALL"}
             onChange={(e) => updateQuery({ slot: e.target.value })}
           >
-            <option value="ALL">Semua Slot</option>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <option key={n} value={String(n)}>
-                Slot {n}
-              </option>
-            ))}
+            <option value="ALL">Semua User</option>
+            {Array.from({ length: maxUserCapacity }, (_, idx) => idx + 1).map(
+              (n) => (
+                <option key={n} value={String(n)}>
+                  User {n}
+                </option>
+              )
+            )}
           </Select>
 
           <Select
@@ -238,7 +249,7 @@ export function AccessLogsView({
                         {log.customer_name}
                       </p>
                       <p className="text-xs text-[#71717A]">
-                        {log.account_name} • Slot {log.slot_number} •{" "}
+                        {log.account_name} • User {log.slot_number} •{" "}
                         {PKG_LABELS[log.package_type] ?? log.package_type}
                       </p>
                     </div>
@@ -316,7 +327,7 @@ export function AccessLogsView({
                     WhatsApp & Lokasi
                   </th>
                   <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Akun / Slot
+                    Akun / User
                   </th>
                   <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
                     Paket
@@ -386,7 +397,7 @@ export function AccessLogsView({
                           {log.account_name}
                         </p>
                         <p className="text-xs text-[#71717A]">
-                          Slot {log.slot_number}
+                          User {log.slot_number}
                         </p>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">

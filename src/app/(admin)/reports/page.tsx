@@ -63,12 +63,22 @@ export default async function ReportsPage({
     logs = (data ?? []) as AccessLog[];
   }
 
-  const summary = computePeriodSummary(logs, days, selectedAccounts.length);
+  const totalCapacity = selectedAccounts.reduce(
+    (sum, a) => sum + (a.slot_capacity ?? 5),
+    0
+  );
+  const summary = computePeriodSummary(
+    logs,
+    days,
+    selectedAccounts.length,
+    totalCapacity
+  );
   const weekBlocks = computeMonthlyWeekBlocks(
     logs,
     year,
     month,
-    selectedAccounts.length
+    selectedAccounts.length,
+    totalCapacity
   );
 
   const exportBase = `/api/exports?year=${year}&month=${month}&account=${encodeURIComponent(accountId)}`;
@@ -81,7 +91,7 @@ export default async function ReportsPage({
             Laporan & Ekspor
           </h1>
           <p className="text-sm text-[#71717A]">
-            Rekap bulanan, blok minggu 1–5 (Excel), dan okupansi slot-hari WIB.
+            Rekap bulanan, blok minggu 1–5 (Excel), dan okupansi user-hari WIB.
           </p>
         </div>
 
@@ -175,17 +185,17 @@ export default async function ReportsPage({
                 {summary.nominalCapacity}
               </p>
               <p className="text-[11px] text-[#71717A]">
-                {selectedAccounts.length} akun × 5 × {summary.daysCount} hari
+                {totalCapacity} user × {summary.daysCount} hari
               </p>
             </Card>
             <Card className="p-4">
-              <p className="text-xs text-[#71717A]">Slot-Hari Terisi</p>
+              <p className="text-xs text-[#71717A]">User-Hari Terisi</p>
               <p className="mt-1 text-xl font-bold text-[#EA580C]">
                 {summary.occupiedSlotDays}
               </p>
             </Card>
             <Card className="p-4">
-              <p className="text-xs text-[#71717A]">Slot-Hari Kosong</p>
+              <p className="text-xs text-[#71717A]">User-Hari Kosong</p>
               <p className="mt-1 text-xl font-bold text-[#18181B]">
                 {summary.emptySlotDays}
               </p>

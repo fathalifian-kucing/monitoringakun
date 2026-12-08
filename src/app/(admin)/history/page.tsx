@@ -86,7 +86,7 @@ export default async function HistoryPage({
                     Pengguna
                   </th>
                   <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Akun / Slot
+                    Akun / User
                   </th>
                   <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
                     Login (WIB)
@@ -112,7 +112,7 @@ export default async function HistoryPage({
                       </p>
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      {log.account_name} (Slot {log.slot_number})
+                      {log.account_name} (User {log.slot_number})
                     </td>
                     <td className="px-4 py-3 text-xs whitespace-nowrap">
                       {formatWibDateTime(log.login_at)}

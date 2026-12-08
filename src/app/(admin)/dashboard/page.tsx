@@ -62,7 +62,14 @@ export default async function DashboardPage() {
   );
   const eligibleAccountIds = new Set(eligibleAccounts.map((a) => a.id));
 
-  const totalOperationalSlots = eligibleAccounts.length * 5;
+  const totalOperationalSlots = eligibleAccounts.reduce(
+    (sum, a) => sum + (a.slot_capacity ?? 5),
+    0
+  );
+  const totalAllCapacity = accounts.reduce(
+    (sum, a) => sum + (a.slot_capacity ?? 5),
+    0
+  );
   const activeSlotIds = new Set<string>();
   const problemActiveLogs: typeof logs = [];
 
@@ -112,12 +119,18 @@ export default async function DashboardPage() {
     .slice(0, 6);
 
   const monthDays = getWibMonthDays(todayParts.year, todayParts.month);
-  const monthSummary = computePeriodSummary(logs, monthDays, accounts.length);
+  const monthSummary = computePeriodSummary(
+    logs,
+    monthDays,
+    accounts.length,
+    totalAllCapacity
+  );
   const weekBlocks = computeMonthlyWeekBlocks(
     logs,
     todayParts.year,
     todayParts.month,
-    accounts.length
+    accounts.length,
+    totalAllCapacity
   );
 
   const greeting = getWibGreeting(todayParts.hour);
@@ -133,9 +146,9 @@ export default async function DashboardPage() {
       Icon: KeyRound,
     },
     {
-      label: "Slot Terisi (Jadwal)",
+      label: "User Terisi (Jadwal)",
       value: `${activeSlotsCount}`,
-      sub: `${availableSlotsCount} slot tersedia saat ini`,
+      sub: `${availableSlotsCount} user tersedia saat ini`,
       href: "/calendar",
       Icon: Users,
     },
@@ -164,7 +177,7 @@ export default async function DashboardPage() {
             {greeting}, {firstName}
           </h1>
           <p className="mt-0.5 text-sm text-[#71717A]">
-            Jadwal akses 5 slot yang perlu dipantau dan ringkasan okupansi WIB.
+            Jadwal akses user yang perlu dipantau dan ringkasan okupansi WIB.
           </p>
         </div>
 
@@ -235,7 +248,7 @@ export default async function DashboardPage() {
         <Card>
           <CardContent className="p-6">
             <p className="text-xs font-medium text-[#71717A]">
-              Okupansi Slot-Hari ({monthLabel})
+              Okupansi User-Hari ({monthLabel})
             </p>
             <p className="mt-2 text-3xl font-bold tracking-tight text-[#18181B] tabular-nums">
               {monthSummary.occupancyPercent === null
@@ -244,7 +257,7 @@ export default async function DashboardPage() {
             </p>
             <p className="mt-1.5 text-xs text-[#71717A]">
               {monthSummary.occupiedSlotDays} terisi dari{" "}
-              {monthSummary.nominalCapacity} kapasitas slot-hari nominal
+              {monthSummary.nominalCapacity} kapasitas user-hari nominal
             </p>
           </CardContent>
         </Card>
@@ -257,7 +270,7 @@ export default async function DashboardPage() {
             <p className="mt-2 text-3xl font-bold tracking-tight text-[#18181B] tabular-nums">
               {availableSlotsCount}{" "}
               <span className="text-base font-medium text-[#71717A]">
-                / {totalOperationalSlots} slot kosong
+                / {totalOperationalSlots} user kosong
               </span>
             </p>
             <p className="mt-1.5 text-xs text-[#71717A]">
@@ -303,7 +316,7 @@ export default async function DashboardPage() {
                   <thead className="bg-[#FFF7ED] text-[#9A3412] border-b border-[#E4E4E7]">
                     <tr>
                       <th className="px-4 py-2.5 font-semibold">Pengguna</th>
-                      <th className="px-4 py-2.5 font-semibold">Akun / Slot</th>
+                      <th className="px-4 py-2.5 font-semibold">Akun / User</th>
                       <th className="px-4 py-2.5 font-semibold">Logout WIB</th>
                       <th className="px-4 py-2.5 font-semibold">Sisa</th>
                       <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -321,7 +334,7 @@ export default async function DashboardPage() {
                           </p>
                         </td>
                         <td className="px-4 py-2.5 text-[#52525B]">
-                          {log.account_name} (Slot {log.slot_number})
+                          {log.account_name} (User {log.slot_number})
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap text-[#52525B]">
                           {formatWibDateTime(log.logout_at)}
@@ -351,7 +364,7 @@ export default async function DashboardPage() {
 
         <Card className="overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Ringkasan Akun & 5 Slot</CardTitle>
+            <CardTitle>Ringkasan Akun & User</CardTitle>
             <Link
               href="/accounts"
               className="text-xs font-semibold text-[#EA580C] hover:underline"
@@ -405,7 +418,7 @@ export default async function DashboardPage() {
                             {acc.plan}
                           </td>
                           <td className="px-4 py-2.5 text-[#52525B]">
-                            {usedSlots} / 5 slot
+                            {usedSlots} / {acc.slot_capacity ?? 5} user
                           </td>
                           <td className="px-4 py-2.5">
                             <AccountStatusBadge status={effectiveStatus} />

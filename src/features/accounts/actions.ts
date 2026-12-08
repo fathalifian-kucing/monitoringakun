@@ -32,12 +32,15 @@ export async function fetchAccountsWithSlots(options?: {
   const { data } = await query;
   if (!data) return [];
 
-  return data.map((row) => ({
-    ...(row as Account),
-    slots: ((row.slots as AccountSlot[]) ?? []).sort(
-      (a, b) => a.slot_number - b.slot_number
-    ),
-  }));
+  return data.map((row) => {
+    const acc = row as Account;
+    return {
+      ...acc,
+      slots: ((row.slots as AccountSlot[]) ?? [])
+        .filter((s) => s.slot_number <= acc.slot_capacity)
+        .sort((a, b) => a.slot_number - b.slot_number),
+    };
+  });
 }
 
 export async function createAccountAction(
@@ -84,6 +87,7 @@ export async function createAccountAction(
     p_expiration_date: parsed.data.expirationDate,
     p_status: parsed.data.status,
     p_notes: parsed.data.notes || null,
+    p_slot_capacity: parsed.data.slotCapacity,
   });
 
   if (error) {
@@ -147,6 +151,7 @@ export async function updateAccountAction(
     p_status: parsed.data.status,
     p_notes: parsed.data.notes || null,
     p_expected_updated_at: expectedUpdatedAt ?? null,
+    p_slot_capacity: parsed.data.slotCapacity,
   });
 
   if (error) {

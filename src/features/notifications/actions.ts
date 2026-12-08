@@ -7,9 +7,27 @@ import { formatWibDateTime } from "@/lib/time/wib";
 import type { AppNotification, NotificationType } from "@/types/domain";
 
 /**
- * Sinkronkan notifikasi in-app untuk log aktif / baru berakhir milik admin saat ini.
- * Menggunakan dedup key (user_id, access_log_id, scheduled_logout_at, notification_type).
- * Tidak mengirim WA/email otomatis dan tidak menyertakan nomor WA lengkap.
+ * Ambil daftar notifikasi terbaru secara cepat (tanpa blocking upsert saat pindah tab).
+ */
+export async function fetchNotificationsFast(): Promise<AppNotification[]> {
+  const ctx = await getAuthContext();
+  if (ctx.status !== "ok") return [];
+
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) return [];
+
+  const { data } = await supabase
+    .from("notifications")
+    .select("*")
+    .eq("user_id", ctx.profile.id)
+    .order("created_at", { ascending: false })
+    .limit(15);
+
+  return (data ?? []) as AppNotification[];
+}
+
+/**
+ * Sinkronkan notifikasi in-app di background setelah render client.
  */
 export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
   const ctx = await getAuthContext();
@@ -22,7 +40,6 @@ export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
   const in24h = new Date(now.getTime() + 24 * 3600 * 1000).toISOString();
   const past48h = new Date(now.getTime() - 48 * 3600 * 1000).toISOString();
 
-  // Ambil log non-arsip yang logout-nya dalam rentang [-48h, +24h] dan sudah mulai
   const { data: logs } = await supabase
     .from("access_logs")
     .select(
@@ -79,7 +96,7 @@ export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
           scheduled_logout_at: row.logout_at,
           notification_type: type,
           title,
-          message: `${row.customer_name} (${accName} Slot ${slotNum}) — ${formatWibDateTime(row.logout_at)}`,
+          message: `${row.customer_name} (${accName} User ${slotNum}) — ${formatWibDateTime(row.logout_at)}`,
         });
       }
     }
@@ -95,14 +112,7 @@ export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
     }
   }
 
-  const { data: notifs } = await supabase
-    .from("notifications")
-    .select("*")
-    .eq("user_id", ctx.profile.id)
-    .order("created_at", { ascending: false })
-    .limit(20);
-
-  return (notifs ?? []) as AppNotification[];
+  return fetchNotificationsFast();
 }
 
 export async function markNotificationRead(id: string) {

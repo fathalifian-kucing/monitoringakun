@@ -54,11 +54,13 @@ export function computePeriodSummary(
     "id" | "slot_id" | "login_at" | "logout_at" | "deleted_at"
   >[],
   dates: string[],
-  accountCount: number
+  accountCount: number,
+  totalDailyCapacity?: number
 ): PeriodSummary {
   const activeLogs = logs.filter((l) => l.deleted_at === null);
   const daysCount = dates.length;
-  const nominalCapacity = accountCount * 5 * daysCount;
+  const dailyCapacity = totalDailyCapacity ?? accountCount * 5;
+  const nominalCapacity = dailyCapacity * daysCount;
 
   if (daysCount === 0) {
     return {
@@ -124,7 +126,7 @@ export function computePeriodSummary(
       }
     }
 
-    const dayCap = accountCount * 5;
+    const dayCap = dailyCapacity;
     const occupied = daySlots.size;
     const empty = Math.max(0, dayCap - occupied);
     const occPct =
@@ -176,11 +178,17 @@ export function computeMonthlyWeekBlocks(
   >[],
   year: number,
   month: number,
-  accountCount: number
+  accountCount: number,
+  totalDailyCapacity?: number
 ): WeekBlockMetric[] {
   const blocks = getWibWeekBlocks(year, month);
   return blocks.map((b) => {
-    const summary = computePeriodSummary(logs, b.dates, accountCount);
+    const summary = computePeriodSummary(
+      logs,
+      b.dates,
+      accountCount,
+      totalDailyCapacity
+    );
     return {
       weekNumber: b.weekNumber,
       label: b.label,

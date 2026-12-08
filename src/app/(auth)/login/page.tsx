@@ -36,7 +36,7 @@ export default async function LoginPage({
             Monitoring Akun Claude
           </h1>
           <p className="text-xs text-[#71717A]">
-            Pencatatan jadwal akses 5 slot, agenda logout, dan laporan WIB.
+            Pencatatan jadwal akses user, agenda logout, dan laporan WIB.
           </p>
         </div>
 

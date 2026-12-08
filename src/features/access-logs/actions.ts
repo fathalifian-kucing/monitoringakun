@@ -164,9 +164,9 @@ async function formatOverlapConflictMessage(
 
   const slotRel = Array.isArray(hit.slot) ? hit.slot[0] : hit.slot;
   const slotNum = slotRel?.slot_number ?? "?";
-  return `Slot ${slotNum} sudah memiliki jadwal pada ${formatWibDateTime(
+  return `User ${slotNum} sudah memiliki jadwal pada ${formatWibDateTime(
     hit.login_at
-  )} – ${formatWibDateTime(hit.logout_at)}. Pilih slot atau waktu lain.`;
+  )} – ${formatWibDateTime(hit.logout_at)}. Pilih user atau waktu lain.`;
 }
 
 export async function checkSlotConflictPreview(params: {
@@ -211,9 +211,9 @@ export async function checkSlotConflictPreview(params: {
     const slotNum = slotRel?.slot_number ?? "?";
     return {
       conflict: true,
-      message: `Slot ${slotNum} sudah memiliki jadwal pada ${formatWibDateTime(
+      message: `User ${slotNum} sudah memiliki jadwal pada ${formatWibDateTime(
         hit.login_at
-      )} – ${formatWibDateTime(hit.logout_at)}. Pilih slot atau waktu lain.`,
+      )} – ${formatWibDateTime(hit.logout_at)}. Pilih user atau waktu lain.`,
     };
   } catch {
     return { conflict: false };
@@ -248,13 +248,21 @@ export async function fetchAccountSlotsStatus(params: {
   const supabase = await createServerSupabaseClient();
   if (!supabase) return [];
 
-  const { data: slots } = await supabase
+  const { data: accRow } = await supabase
+    .from("accounts")
+    .select("slot_capacity")
+    .eq("id", params.accountId)
+    .maybeSingle();
+
+  const { data: rawSlots } = await supabase
     .from("account_slots")
     .select("id, slot_number")
     .eq("account_id", params.accountId)
     .order("slot_number", { ascending: true });
 
-  if (!slots || slots.length === 0) return [];
+  const cap = (accRow as { slot_capacity?: number } | null)?.slot_capacity ?? 50;
+  const slots = (rawSlots ?? []).filter((s) => s.slot_number <= cap);
+  if (slots.length === 0) return [];
 
   const slotIds = slots.map((s) => s.id);
   const now = new Date();
@@ -426,7 +434,7 @@ export async function createAccessLogAction(
     return {
       ok: false,
       code: "CONFLICT",
-      message: `Slot ${slotNum} masih berstatus Terisi (${hit.customer_name} hingga ${formatWibDateTime(
+      message: `User ${slotNum} masih berstatus Terisi (${hit.customer_name} hingga ${formatWibDateTime(
         hit.logout_at
       )}) dan tidak dapat diinput kembali sebelum masa akses selesai.`,
     };

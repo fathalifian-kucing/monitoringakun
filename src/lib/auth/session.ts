@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -15,7 +16,11 @@ export type AuthContext =
     }
   | { status: "ok"; profile: Profile; email: string };
 
-export async function getAuthContext(): Promise<AuthContext> {
+/**
+ * Cached per-request menggunakan React.cache() agar layout, page, dan server actions
+ * tidak mengulang query auth.getUser() & profiles berkali-kali dalam satu navigasi.
+ */
+export const getAuthContext = cache(async (): Promise<AuthContext> => {
   const { configured } = getSupabaseEnv();
   if (!configured) {
     return { status: "unconfigured" };
@@ -39,7 +44,11 @@ export async function getAuthContext(): Promise<AuthContext> {
     .maybeSingle();
 
   if (profileError) {
-    console.warn("[auth] profiles lookup warning:", profileError.code, profileError.message);
+    console.warn(
+      "[auth] profiles lookup warning:",
+      profileError.code,
+      profileError.message
+    );
     return {
       status: "inactive_member",
       email: user.email ?? "",
@@ -72,7 +81,7 @@ export async function getAuthContext(): Promise<AuthContext> {
     profile: profile as Profile,
     email: user.email ?? "",
   };
-}
+});
 
 export async function requireActiveMember(): Promise<{
   profile: Profile;

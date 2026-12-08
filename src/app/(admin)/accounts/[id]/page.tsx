@@ -37,9 +37,9 @@ export default async function AccountDetailPage({
   if (!accountData) notFound();
 
   const account = accountData as Account & { slots: AccountSlot[] };
-  const slots = [...(account.slots ?? [])].sort(
-    (a, b) => a.slot_number - b.slot_number
-  );
+  const slots = [...(account.slots ?? [])]
+    .filter((s) => s.slot_number <= (account.slot_capacity ?? 5))
+    .sort((a, b) => a.slot_number - b.slot_number);
   const slotIds = slots.map((s) => s.id);
 
   const { data: logsData } =
@@ -99,7 +99,7 @@ export default async function AccountDetailPage({
             berikutnya.
           </p>
           <p className="mt-0.5 text-xs">
-            Ketersediaan slot di bawah ini hanya berdasarkan jadwal yang dicatat
+            Ketersediaan user di bawah ini hanya berdasarkan jadwal yang dicatat
             admin, bukan status sesi Claude secara langsung.
           </p>
         </div>
@@ -132,8 +132,8 @@ export default async function AccountDetailPage({
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Kapasitas Tetap</p>
-            <p className="font-semibold">5 Slot</p>
+            <p className="text-xs text-slate-500">Kapasitas User</p>
+            <p className="font-semibold">{account.slot_capacity ?? slots.length} User</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Catatan</p>
@@ -145,7 +145,7 @@ export default async function AccountDetailPage({
       {/* 5 Kartu Slot */}
       <div>
         <h2 className="mb-3 text-lg font-bold text-[#18181B]">
-          Status 5 Slot (Berdasarkan Jadwal)
+          Status {account.slot_capacity ?? slots.length} User (Berdasarkan Jadwal)
         </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {slots.map((slot) => {
@@ -162,7 +162,7 @@ export default async function AccountDetailPage({
             return (
               <Card key={slot.id} className="flex flex-col justify-between">
                 <CardHeader className="flex flex-row items-center justify-between py-3">
-                  <CardTitle>Slot {slot.slot_number}</CardTitle>
+                  <CardTitle>User {slot.slot_number}</CardTitle>
                   {activeLog ? (
                     <AccessStatusBadge
                       status={computeAccessStatus(

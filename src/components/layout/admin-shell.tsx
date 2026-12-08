@@ -33,7 +33,7 @@ const NAV_GROUPS = [
     title: "OPERASIONAL",
     items: [
       { href: "/accounts", label: "Daftar Akun", Icon: KeyRound },
-      { href: "/calendar", label: "Kalender 5 Slot", Icon: CalendarDays },
+      { href: "/calendar", label: "Kalender User", Icon: CalendarDays },
       { href: "/users", label: "Log Pengguna", Icon: Users },
       { href: "/logout-schedule", label: "Jadwal Logout", Icon: Clock },
     ],
@@ -54,7 +54,7 @@ const NAV_GROUPS = [
 const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: "/dashboard", title: "Ringkasan" },
   { prefix: "/accounts", title: "Daftar Akun" },
-  { prefix: "/calendar", title: "Kalender 5 Slot" },
+  { prefix: "/calendar", title: "Kalender User" },
   { prefix: "/users", title: "Log Pengguna" },
   { prefix: "/logout-schedule", title: "Jadwal Logout" },
   { prefix: "/history", title: "Riwayat" },

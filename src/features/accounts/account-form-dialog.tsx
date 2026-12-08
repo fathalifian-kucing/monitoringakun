@@ -47,6 +47,7 @@ export function AccountFormDialog({
       plan: account?.plan ?? "Max 20x",
       activationDate: account?.activation_date ?? todayWib,
       expirationDate: account?.expiration_date ?? todayWib,
+      slotCapacity: account?.slot_capacity ?? 5,
       status: account?.status ?? "Aktif",
       notes: account?.notes ?? "",
     },
@@ -60,6 +61,7 @@ export function AccountFormDialog({
         plan: account?.plan ?? "Max 20x",
         activationDate: account?.activation_date ?? todayWib,
         expirationDate: account?.expiration_date ?? todayWib,
+        slotCapacity: account?.slot_capacity ?? 5,
         status: account?.status ?? "Aktif",
         notes: account?.notes ?? "",
       });
@@ -86,7 +88,7 @@ export function AccountFormDialog({
       "success",
       isEdit
         ? "Akun Claude berhasil diperbarui."
-        : "Akun Claude dan 5 slot berhasil dibuat."
+        : `Akun Claude dengan ${values.slotCapacity} user berhasil dibuat.`
     );
     handleClose();
   }
@@ -96,7 +98,7 @@ export function AccountFormDialog({
       open={open}
       onClose={handleClose}
       title={isEdit ? "Edit Akun Claude" : "Tambah Akun Claude"}
-      description="Setiap akun memiliki 5 slot jadwal administratif tetap (v1). Tidak menyimpan password/token Claude."
+      description="Atur jumlah kapasitas User (misal 3, 4, 5, dst.) sesuai paket akun. Tidak menyimpan password/token Claude."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {serverError && (
@@ -184,9 +186,25 @@ export function AccountFormDialog({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-slate-600">
-          Kapasitas slot: <strong>5 Slot (Read-only pada v1)</strong>. Berlaku
-          hingga pukul 23:59 WIB pada tanggal akhir langganan.
+        <div>
+          <Label htmlFor="acc-cap">Kapasitas User (Jumlah User per Akun)</Label>
+          <Input
+            id="acc-cap"
+            type="number"
+            min={1}
+            max={50}
+            placeholder="5"
+            {...register("slotCapacity", { valueAsNumber: true })}
+          />
+          {errors.slotCapacity && (
+            <p className="mt-1 text-xs text-rose-700">
+              {errors.slotCapacity.message}
+            </p>
+          )}
+          <p className="mt-1 text-[11px] text-[#71717A]">
+            Bisa diisi 3, 4, 5, atau sesuai kebutuhan akun (1–50). Berlaku
+            hingga pukul 23:59 WIB pada tanggal akhir langganan.
+          </p>
         </div>
 
         <div>
@@ -211,7 +229,7 @@ export function AccountFormDialog({
               ? "Menyimpan..."
               : isEdit
                 ? "Simpan Perubahan"
-                : "Buat Akun & 5 Slot"}
+                : "Buat Akun"}
           </Button>
         </div>
       </form>
