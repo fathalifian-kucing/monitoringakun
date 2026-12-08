@@ -127,16 +127,6 @@ export function CalendarView({
     return map;
   }, [logs]);
 
-  const parsedAllLogs = React.useMemo(
-    () =>
-      logs.map((log) => ({
-        slotId: log.slot_id,
-        startMs: new Date(log.login_at).getTime(),
-        endMs: new Date(log.logout_at).getTime(),
-      })),
-    [logs]
-  );
-
   const [formOpen, setFormOpen] = React.useState(false);
   const [prefill, setPrefill] = React.useState<PrefillAccessLog | null>(null);
   const [editingLog, setEditingLog] =
@@ -804,51 +794,6 @@ export function CalendarView({
                   </tr>
                 );
                 })}
-
-                {/* Baris Rekap Harian */}
-                {(["Terisi", "Kosong", "Login", "Logout"] as const).map(
-                  (metric) => (
-                    <tr key={metric} className="bg-[#FAFAFA] font-semibold">
-                      <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-1.5 text-[#18181B]">
-                        {metric}
-                      </td>
-                      {visibleDates.map((d) => {
-                        const bounds = visibleDateBounds.get(d)!;
-                        const dStart = bounds.startMs;
-                        const dEnd = bounds.endMs;
-                        const occupiedSlots = new Set(
-                          parsedAllLogs
-                            .filter((l) => l.startMs < dEnd && l.endMs > dStart)
-                            .map((l) => l.slotId)
-                        ).size;
-                        const logins = parsedAllLogs.filter(
-                          (l) => l.startMs >= dStart && l.startMs < dEnd
-                        ).length;
-                        const logouts = parsedAllLogs.filter(
-                          (l) => l.endMs >= dStart && l.endMs < dEnd
-                        ).length;
-
-                        const val =
-                          metric === "Terisi"
-                            ? occupiedSlots
-                            : metric === "Kosong"
-                              ? Math.max(0, slots.length - occupiedSlots)
-                              : metric === "Login"
-                                ? logins
-                                : logouts;
-
-                        return (
-                          <td
-                            key={d}
-                            className="border border-[#E4E4E7] px-2 py-1.5 text-center"
-                          >
-                            {val}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  )
-                )}
               </tbody>
             </table>
           </div>
