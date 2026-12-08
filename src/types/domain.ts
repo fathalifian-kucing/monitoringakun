@@ -22,6 +22,7 @@ export type NotificationType = "24h" | "6h" | "1h" | "expired";
 export interface Profile {
   id: string;
   full_name: string;
+  username?: string | null;
   role: UserRole;
   is_active: boolean;
   created_at: string;

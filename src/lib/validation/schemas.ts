@@ -140,6 +140,12 @@ export const archiveLogSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().email("Format email tidak valid."),
-  password: z.string().min(6, "Password minimal 6 karakter."),
+  identifier: z
+    .string()
+    .trim()
+    .min(2, "Username atau email minimal 2 karakter.")
+    .max(255, "Username atau email terlalu panjang."),
+  password: z
+    .string()
+    .min(6, "Password minimal 6 karakter sesuai ketentuan Supabase Auth."),
 });
