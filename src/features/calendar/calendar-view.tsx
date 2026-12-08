@@ -533,20 +533,20 @@ export function CalendarView({
 
           {/* Legenda */}
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#FDBA74] bg-[#FFEDD5] px-2.5 py-0.5 font-medium text-[#9A3412]">
-              LOGIN
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#86EFAC] bg-[#BBF7D0] px-2.5 py-0.5 font-semibold text-[#14532D]">
+              Log in
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#86EFAC] bg-[#DCFCE7] px-2.5 py-0.5 font-medium text-[#166534]">
-              AKTIF
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#FDBA74] bg-[#FED7AA] px-2.5 py-0.5 font-semibold text-[#9A3412]">
+              Aktif
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-2.5 py-0.5 font-medium text-[#92400E]">
-              LOGOUT
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#FCA5A5] bg-[#FECACA] px-2.5 py-0.5 font-semibold text-[#991B1B]">
+              Log out
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 font-medium text-[#C2410C]">
-              TERJADWAL
+              Terjadwal
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-0.5 font-medium text-[#52525B]">
-              KOSONG
+              Kosong
             </span>
           </div>
         </div>
@@ -728,10 +728,10 @@ export function CalendarView({
                                 items: midnightLogout,
                               })
                             }
-                            className="border border-[#18181B] bg-[#FDE68A] px-2 py-3 text-center cursor-pointer hover:brightness-95"
+                            className="border border-[#18181B] bg-[#FECACA] px-2 py-3 text-center cursor-pointer hover:brightness-95"
                           >
-                            <div className="text-[11px] font-extrabold text-[#78350F]">
-                              LOGOUT 00:00
+                            <div className="text-[11px] font-extrabold text-[#991B1B]">
+                              Log out 00:00
                             </div>
                             <div className="mt-0.5 truncate text-xs font-semibold text-[#18181B]">
                               {midnightLogout[0].customer_name}
@@ -772,12 +772,12 @@ export function CalendarView({
                                   items: activeInDay,
                                 })
                               }
-                              className="border border-[#18181B] bg-[#BBF7D0] px-2 py-3 text-center cursor-pointer hover:brightness-95"
+                              className="border border-[#18181B] bg-[#FED7AA] px-2 py-3 text-center cursor-pointer hover:brightness-95"
                             >
                               <div className="inline-block rounded-full bg-[#EA580C] px-2 py-0.5 text-[11px] font-bold text-white">
                                 MULTI ({activeInDay.length})
                               </div>
-                              <div className="mt-1 truncate text-[11px] font-semibold text-[#14532D]">
+                              <div className="mt-1 truncate text-[11px] font-semibold text-[#9A3412]">
                                 Klik detail
                               </div>
                             </td>
@@ -792,20 +792,20 @@ export function CalendarView({
                       const isLogoutDay = lEnd > dStart && lEnd <= dEnd;
                       const isFuture = lStart > now.getTime();
 
-                      let cellBg = "bg-[#BBF7D0] text-[#14532D]";
-                      let tag = "AKTIF";
+                      let cellBg = "bg-[#FED7AA] text-[#9A3412]";
+                      let tag = "Aktif";
                       if (isFuture && isLoginDay) {
-                        cellBg = "bg-[#FFEDD5] text-[#9A3412]";
-                        tag = `TERJADWAL ${getWibParts(log.login_at).timeStr}`;
+                        cellBg = "bg-[#FFF7ED] text-[#C2410C]";
+                        tag = `Terjadwal ${getWibParts(log.login_at).timeStr}`;
                       } else if (isLoginDay && isLogoutDay) {
-                        cellBg = "bg-[#FED7AA] text-[#7C2D12]";
-                        tag = `${getWibParts(log.login_at).timeStr}–${getWibParts(log.logout_at).timeStr}`;
+                        cellBg = "bg-[#BBF7D0] text-[#14532D]";
+                        tag = `Log in ${getWibParts(log.login_at).timeStr}–${getWibParts(log.logout_at).timeStr}`;
                       } else if (isLoginDay) {
-                        cellBg = "bg-[#FED7AA] text-[#7C2D12]";
-                        tag = `IN ${getWibParts(log.login_at).timeStr}`;
+                        cellBg = "bg-[#BBF7D0] text-[#14532D]";
+                        tag = `Log in ${getWibParts(log.login_at).timeStr}`;
                       } else if (isLogoutDay) {
-                        cellBg = "bg-[#FDE68A] text-[#78350F]";
-                        tag = `OUT ${getWibParts(log.logout_at).timeStr}`;
+                        cellBg = "bg-[#FECACA] text-[#991B1B]";
+                        tag = `Log out ${getWibParts(log.logout_at).timeStr}`;
                       }
 
                       return (
@@ -918,7 +918,7 @@ export function CalendarView({
                               })
                             }
                             title={hit.map((x) => x.customer_name).join(", ")}
-                            className="border border-[#18181B] bg-[#BBF7D0] px-1 py-2 text-center font-bold text-[#14532D] cursor-pointer hover:brightness-95"
+                            className="border border-[#18181B] bg-[#FED7AA] px-1 py-2 text-center font-bold text-[#9A3412] cursor-pointer hover:brightness-95"
                           >
                             {hit.length > 1 ? `M(${hit.length})` : "●"}
                           </td>
