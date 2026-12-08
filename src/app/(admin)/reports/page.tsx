@@ -38,30 +38,34 @@ export default async function ReportsPage({
   );
   const accountId = params.account || "ALL";
 
-  const accounts = await fetchAccountsWithSlots({ includeArchived: true });
+  const days = getWibMonthDays(year, month);
+  const rangeStart = getWibDayBoundsUtc(days[0]).start.toISOString();
+  const rangeEnd = getWibDayBoundsUtc(days[days.length - 1]).end.toISOString();
+
+  const supabase = await createServerSupabaseClient();
+  const [accounts, logsRes] = await Promise.all([
+    fetchAccountsWithSlots({ includeArchived: true }),
+    supabase
+      ? supabase
+          .from("access_logs")
+          .select("*")
+          .is("deleted_at", null)
+          .lt("login_at", rangeEnd)
+          .gt("logout_at", rangeStart)
+      : Promise.resolve({ data: [] as AccessLog[] }),
+  ]);
+
   const selectedAccounts =
     accountId === "ALL"
       ? accounts
       : accounts.filter((a) => a.id === accountId);
 
-  const days = getWibMonthDays(year, month);
-  const rangeStart = getWibDayBoundsUtc(days[0]).start.toISOString();
-  const rangeEnd = getWibDayBoundsUtc(days[days.length - 1]).end.toISOString();
-
-  const slotIds = selectedAccounts.flatMap((a) => a.slots.map((s) => s.id));
-  const supabase = await createServerSupabaseClient();
-
-  let logs: AccessLog[] = [];
-  if (supabase && slotIds.length > 0) {
-    const { data } = await supabase
-      .from("access_logs")
-      .select("*")
-      .in("slot_id", slotIds)
-      .is("deleted_at", null)
-      .lt("login_at", rangeEnd)
-      .gt("logout_at", rangeStart);
-    logs = (data ?? []) as AccessLog[];
-  }
+  const slotIdSet = new Set(
+    selectedAccounts.flatMap((a) => a.slots.map((s) => s.id))
+  );
+  const logs = ((logsRes.data ?? []) as AccessLog[]).filter((l) =>
+    slotIdSet.has(l.slot_id)
+  );
 
   const totalCapacity = selectedAccounts.reduce(
     (sum, a) => sum + (a.slot_capacity ?? 5),

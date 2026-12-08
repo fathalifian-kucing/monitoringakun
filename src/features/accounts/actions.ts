@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthContext } from "@/lib/auth/session";
+import { getAuthContext, getVerifiedUser } from "@/lib/auth/session";
 import { mapDbError } from "@/lib/errors/map-db-error";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { accountSchema, type AccountFormValues } from "@/lib/validation/schemas";
@@ -14,8 +14,8 @@ export interface AccountWithSlots extends Account {
 export async function fetchAccountsWithSlots(options?: {
   includeArchived?: boolean;
 }): Promise<AccountWithSlots[]> {
-  const ctx = await getAuthContext();
-  if (ctx.status !== "ok") return [];
+  const verified = await getVerifiedUser();
+  if (!verified) return [];
 
   const supabase = await createServerSupabaseClient();
   if (!supabase) return [];

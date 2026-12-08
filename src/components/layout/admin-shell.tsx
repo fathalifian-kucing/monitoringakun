@@ -134,10 +134,42 @@ export function AdminShell({
       const last = prefetchedAtRef.current.get(href) ?? 0;
       if (now - last < 25000) return;
       prefetchedAtRef.current.set(href, now);
-      router.prefetch(href);
+      router.prefetch(href, { kind: "full" });
     },
     [pathname, router]
   );
+
+  // Hangatkan cache route penuh (kind: "full") di background agar klik tab instan (0ms)
+  React.useEffect(() => {
+    const allHrefs = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
+    const priorityHrefs = ["/dashboard", "/accounts", "/calendar", "/users"];
+    const secondaryHrefs = allHrefs.filter((h) => !priorityHrefs.includes(h));
+
+    const t1 = window.setTimeout(() => {
+      for (const href of priorityHrefs) {
+        if (href !== pathname) {
+          prefetchedAtRef.current.set(href, Date.now());
+          router.prefetch(href, { kind: "full" });
+        }
+      }
+    }, 150);
+
+    const t2 = window.setTimeout(() => {
+      for (const href of secondaryHrefs) {
+        if (href !== pathname) {
+          prefetchedAtRef.current.set(href, Date.now());
+          router.prefetch(href, { kind: "full" });
+        }
+      }
+    }, 550);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+    // Sengaja hanya dijalankan sekali saat AdminShell mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleSignOut() {
     try {
@@ -229,6 +261,7 @@ export function AdminShell({
                 <Link
                   key={href}
                   href={href}
+                  prefetch={false}
                   onMouseEnter={() => prefetchRoute(href)}
                   onFocus={() => prefetchRoute(href)}
                   onTouchStart={() => prefetchRoute(href)}

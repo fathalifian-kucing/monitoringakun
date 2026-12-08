@@ -20,12 +20,8 @@ export default async function CalendarPage({
   }>;
 }) {
   const params = await searchParams;
-  const accounts = await fetchAccountsWithSlots();
   const now = new Date();
   const todayParts = getWibParts(now);
-
-  const selectedAccount =
-    accounts.find((a) => a.id === params.account) ?? accounts[0] ?? null;
 
   const year = Number(params.year) || todayParts.year;
   const month = Math.min(12, Math.max(1, Number(params.month) || todayParts.month));
@@ -56,14 +52,26 @@ export default async function CalendarPage({
       : params.start!
     : todayParts.dateStr;
 
-  const logs = selectedAccount
-    ? await fetchCalendarLogs({
-        slotIds: selectedAccount.slots.map((s) => s.id),
-        year,
-        month,
-        startDate: mode === "range" ? rangeStart : undefined,
-        endDate: mode === "range" ? rangeEnd : undefined,
-      })
+  // Jalankan fetch akun & log bulan paralel agar hanya 1 round-trip database
+  const [accounts, rawLogs] = await Promise.all([
+    fetchAccountsWithSlots(),
+    fetchCalendarLogs({
+      accountId: params.account || undefined,
+      year,
+      month,
+      startDate: mode === "range" ? rangeStart : undefined,
+      endDate: mode === "range" ? rangeEnd : undefined,
+    }),
+  ]);
+
+  const selectedAccount =
+    accounts.find((a) => a.id === params.account) ?? accounts[0] ?? null;
+
+  const selectedSlotIds = selectedAccount
+    ? new Set(selectedAccount.slots.map((s) => s.id))
+    : null;
+  const logs = selectedSlotIds
+    ? rawLogs.filter((l) => selectedSlotIds.has(l.slot_id))
     : [];
 
   return (

@@ -17,8 +17,39 @@ export type AuthContext =
   | { status: "ok"; profile: Profile; email: string };
 
 /**
+ * Verifikasi klaim JWT sesi per-request tanpa memblokir query read-only oleh lookup profiles.
+ */
+export const getVerifiedUser = cache(
+  async (): Promise<{ userId: string; email: string } | null> => {
+    const { configured } = getSupabaseEnv();
+    if (!configured) return null;
+
+    const supabase = await createServerSupabaseClient();
+    if (!supabase) return null;
+
+    const { data: claimsData } = await supabase.auth.getClaims();
+    if (claimsData?.claims?.sub) {
+      return {
+        userId: claimsData.claims.sub,
+        email:
+          typeof claimsData.claims.email === "string"
+            ? claimsData.claims.email
+            : "",
+      };
+    }
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    return { userId: user.id, email: user.email ?? "" };
+  }
+);
+
+/**
  * Cached per-request menggunakan React.cache() agar layout, page, dan server actions
- * tidak mengulang query auth.getUser() & profiles berkali-kali dalam satu navigasi.
+ * tidak mengulang query verifikasi & profiles berkali-kali dalam satu navigasi.
  */
 export const getAuthContext = cache(async (): Promise<AuthContext> => {
   const { configured } = getSupabaseEnv();
@@ -26,28 +57,15 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
     return { status: "unconfigured" };
   }
 
+  const verified = await getVerifiedUser();
+  if (!verified) {
+    return { status: "unauthenticated" };
+  }
+
   const supabase = await createServerSupabaseClient();
   if (!supabase) return { status: "unconfigured" };
 
-  // Verifikasi JWT lokal lewat getClaims() (asymmetric JWKS cache) agar tidak memblokir
-  // setiap perpindahan tab dengan round-trip HTTPS ke /auth/v1/user; fallback ke getUser().
-  let userId = "";
-  let userEmail = "";
-  const { data: claimsData } = await supabase.auth.getClaims();
-  if (claimsData?.claims?.sub) {
-    userId = claimsData.claims.sub;
-    userEmail =
-      typeof claimsData.claims.email === "string" ? claimsData.claims.email : "";
-  } else {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return { status: "unauthenticated" };
-    }
-    userId = user.id;
-    userEmail = user.email ?? "";
-  }
+  const { userId, email: userEmail } = verified;
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")

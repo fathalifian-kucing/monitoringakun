@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthContext } from "@/lib/auth/session";
+import { getAuthContext, getVerifiedUser } from "@/lib/auth/session";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { formatWibDateTime } from "@/lib/time/wib";
 import type { AppNotification, NotificationType } from "@/types/domain";
@@ -10,8 +10,8 @@ import type { AppNotification, NotificationType } from "@/types/domain";
  * Ambil daftar notifikasi terbaru secara cepat (tanpa blocking upsert saat pindah tab).
  */
 export async function fetchNotificationsFast(): Promise<AppNotification[]> {
-  const ctx = await getAuthContext();
-  if (ctx.status !== "ok") return [];
+  const verified = await getVerifiedUser();
+  if (!verified) return [];
 
   const supabase = await createServerSupabaseClient();
   if (!supabase) return [];
@@ -19,7 +19,7 @@ export async function fetchNotificationsFast(): Promise<AppNotification[]> {
   const { data } = await supabase
     .from("notifications")
     .select("*")
-    .eq("user_id", ctx.profile.id)
+    .eq("user_id", verified.userId)
     .order("created_at", { ascending: false })
     .limit(15);
 

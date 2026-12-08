@@ -44,14 +44,14 @@ function getWibGreeting(hour: number): string {
 }
 
 export default async function DashboardPage() {
-  const { profile } = await requireActiveMember();
   const now = new Date();
   const todayParts = getWibParts(now);
   const { start: todayStart, end: todayEnd } = getWibDayBoundsUtc(
     todayParts.dateStr
   );
 
-  const [accounts, logsRes] = await Promise.all([
+  const [{ profile }, accounts, logsRes] = await Promise.all([
+    requireActiveMember(),
     fetchAccountsWithSlots(),
     fetchAccessLogs({ page: 1, pageSize: 100, includeCount: false }),
   ]);

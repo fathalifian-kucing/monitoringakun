@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthContext } from "@/lib/auth/session";
+import { getAuthContext, getVerifiedUser } from "@/lib/auth/session";
 import { mapDbError } from "@/lib/errors/map-db-error";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { formatWibDateTime, parseWibToUtc } from "@/lib/time/wib";
@@ -33,8 +33,8 @@ export async function fetchAccessLogs(params: FetchAccessLogsParams = {}): Promi
   items: AccessLogWithRelation[];
   total: number;
 }> {
-  const ctx = await getAuthContext();
-  if (ctx.status !== "ok") return { items: [], total: 0 };
+  const verified = await getVerifiedUser();
+  if (!verified) return { items: [], total: 0 };
 
   const supabase = await createServerSupabaseClient();
   if (!supabase) return { items: [], total: 0 };

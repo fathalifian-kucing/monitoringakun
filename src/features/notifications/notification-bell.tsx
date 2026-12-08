@@ -22,7 +22,7 @@ export function NotificationBell({
   const [readIds, setReadIds] = React.useState<Set<string>>(() => new Set());
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  // Sinkronisasi pengingat dilakukan non-blocking di client agar perpindahan tab cepat
+  // Sinkronisasi pengingat dilakukan non-blocking setelah warm-up tab awal agar tidak berebut koneksi
   React.useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
@@ -31,7 +31,7 @@ export function NotificationBell({
           if (active) setSyncedItems(res);
         })
         .catch(() => {});
-    }, 800);
+    }, 1500);
     return () => {
       active = false;
       window.clearTimeout(timer);
