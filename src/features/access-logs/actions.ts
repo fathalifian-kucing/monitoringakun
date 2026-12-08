@@ -24,6 +24,7 @@ export interface FetchAccessLogsParams {
   search?: string;
   onlyArchived?: boolean;
   includeArchived?: boolean;
+  includeCount?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -45,10 +46,7 @@ export async function fetchAccessLogs(params: FetchAccessLogsParams = {}): Promi
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  let query = supabase
-    .from("access_logs")
-    .select(
-      `
+  const selectFields = `
       *,
       slot:account_slots!inner(
         id,
@@ -63,8 +61,13 @@ export async function fetchAccessLogs(params: FetchAccessLogsParams = {}): Promi
           archived_at
         )
       )
-    `,
-      { count: "exact" }
+    `;
+
+  let query = supabase
+    .from("access_logs")
+    .select(
+      selectFields,
+      params.includeCount === false ? undefined : { count: "exact" }
     );
 
   if (params.onlyArchived) {

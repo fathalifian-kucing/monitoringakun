@@ -1,5 +1,4 @@
 import {
-  computeDurationHours,
   getWibDayBoundsUtc,
   getWibWeekBlocks,
 } from "@/lib/time/wib";
@@ -57,7 +56,18 @@ export function computePeriodSummary(
   accountCount: number,
   totalDailyCapacity?: number
 ): PeriodSummary {
-  const activeLogs = logs.filter((l) => l.deleted_at === null);
+  const activeLogs = logs
+    .filter((l) => l.deleted_at === null)
+    .map((l) => {
+      const startMs = new Date(l.login_at).getTime();
+      const endMs = new Date(l.logout_at).getTime();
+      return {
+        slotId: l.slot_id,
+        startMs,
+        endMs,
+        durationHours: Math.round((Math.max(0, endMs - startMs) / 3600000) * 100) / 100,
+      };
+    });
   const daysCount = dates.length;
   const dailyCapacity = totalDailyCapacity ?? accountCount * 5;
   const nominalCapacity = dailyCapacity * daysCount;
@@ -87,16 +97,14 @@ export function computePeriodSummary(
   let accessPeriodCount = 0;
 
   for (const log of activeLogs) {
-    const startMs = new Date(log.login_at).getTime();
-    const endMs = new Date(log.logout_at).getTime();
-    if (startMs >= periodStartMs && startMs < periodEndMs) {
+    if (log.startMs >= periodStartMs && log.startMs < periodEndMs) {
       totalLogins++;
-      totalDurationHours += computeDurationHours(log.login_at, log.logout_at);
+      totalDurationHours += log.durationHours;
     }
-    if (endMs >= periodStartMs && endMs < periodEndMs) {
+    if (log.endMs >= periodStartMs && log.endMs < periodEndMs) {
       totalLogouts++;
     }
-    if (startMs < periodEndMs && endMs > periodStartMs) {
+    if (log.startMs < periodEndMs && log.endMs > periodStartMs) {
       accessPeriodCount++;
     }
   }
@@ -112,16 +120,14 @@ export function computePeriodSummary(
     let dayLogouts = 0;
 
     for (const log of activeLogs) {
-      const lStart = new Date(log.login_at).getTime();
-      const lEnd = new Date(log.logout_at).getTime();
-      if (lStart < dEnd && lEnd > dStart) {
-        daySlots.add(log.slot_id);
-        slotDayPairs.add(`${log.slot_id}::${date}`);
+      if (log.startMs < dEnd && log.endMs > dStart) {
+        daySlots.add(log.slotId);
+        slotDayPairs.add(`${log.slotId}::${date}`);
       }
-      if (lStart >= dStart && lStart < dEnd) {
+      if (log.startMs >= dStart && log.startMs < dEnd) {
         dayLogins++;
       }
-      if (lEnd >= dStart && lEnd < dEnd) {
+      if (log.endMs >= dStart && log.endMs < dEnd) {
         dayLogouts++;
       }
     }

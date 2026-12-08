@@ -29,18 +29,30 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   const supabase = await createServerSupabaseClient();
   if (!supabase) return { status: "unconfigured" };
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { status: "unauthenticated" };
+  // Verifikasi JWT lokal lewat getClaims() (asymmetric JWKS cache) agar tidak memblokir
+  // setiap perpindahan tab dengan round-trip HTTPS ke /auth/v1/user; fallback ke getUser().
+  let userId = "";
+  let userEmail = "";
+  const { data: claimsData } = await supabase.auth.getClaims();
+  if (claimsData?.claims?.sub) {
+    userId = claimsData.claims.sub;
+    userEmail =
+      typeof claimsData.claims.email === "string" ? claimsData.claims.email : "";
+  } else {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return { status: "unauthenticated" };
+    }
+    userId = user.id;
+    userEmail = user.email ?? "";
   }
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("*")
-    .eq("id", user.id)
+    .eq("id", userId)
     .maybeSingle();
 
   if (profileError) {
@@ -51,8 +63,8 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
     );
     return {
       status: "inactive_member",
-      email: user.email ?? "",
-      userId: user.id,
+      email: userEmail,
+      userId,
       reason: "query_error",
       errorDetail: `${profileError.code ?? "ERR"}: ${profileError.message}`,
     };
@@ -61,8 +73,8 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   if (!profile) {
     return {
       status: "inactive_member",
-      email: user.email ?? "",
-      userId: user.id,
+      email: userEmail,
+      userId,
       reason: "no_profile",
     };
   }
@@ -70,8 +82,8 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   if (!profile.is_active) {
     return {
       status: "inactive_member",
-      email: user.email ?? "",
-      userId: user.id,
+      email: userEmail,
+      userId,
       reason: "inactive",
     };
   }
@@ -79,7 +91,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   return {
     status: "ok",
     profile: profile as Profile,
-    email: user.email ?? "",
+    email: userEmail,
   };
 });
 

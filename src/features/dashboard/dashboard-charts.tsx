@@ -85,8 +85,18 @@ export function DashboardCharts({
                     fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="Login" fill="#F9531E" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="Logout" fill="#FDBA74" radius={[5, 5, 0, 0]} />
+                <Bar
+                  dataKey="Login"
+                  fill="#F9531E"
+                  radius={[5, 5, 0, 0]}
+                  isAnimationActive={false}
+                />
+                <Bar
+                  dataKey="Logout"
+                  fill="#FDBA74"
+                  radius={[5, 5, 0, 0]}
+                  isAnimationActive={false}
+                />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -133,7 +143,12 @@ export function DashboardCharts({
                   }}
                   formatter={(val) => [`${val}%`, "Okupansi"]}
                 />
-                <Bar dataKey="Okupansi" fill="#FB923C" radius={[6, 6, 0, 0]} />
+                <Bar
+                  dataKey="Okupansi"
+                  fill="#FB923C"
+                  radius={[6, 6, 0, 0]}
+                  isAnimationActive={false}
+                />
               </BarChart>
             </ResponsiveContainer>
           )}

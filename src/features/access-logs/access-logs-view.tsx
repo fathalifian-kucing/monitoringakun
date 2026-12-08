@@ -62,6 +62,7 @@ export function AccessLogsView({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const [isPending, startTransition] = React.useTransition();
   const now = React.useMemo(() => new Date(nowIso), [nowIso]);
 
   const [search, setSearch] = React.useState(initialSearch);
@@ -87,7 +88,9 @@ export function AccessLogsView({
     if (!("page" in updates)) {
       next.set("page", "1");
     }
-    router.push(`/users?${next.toString()}`);
+    startTransition(() => {
+      router.push(`/users?${next.toString()}`);
+    });
   }
 
   async function handleArchiveSubmit(e: React.FormEvent) {
@@ -231,7 +234,11 @@ export function AccessLogsView({
           }
         />
       ) : (
-        <Card className="overflow-hidden">
+        <Card
+          className={`overflow-hidden transition-opacity ${
+            isPending ? "opacity-60 pointer-events-none" : ""
+          }`}
+        >
           {/* Tampilan Kartu Smartphone */}
           <div className="divide-y divide-[#E4E4E7] md:hidden">
             {logs.map((log) => {

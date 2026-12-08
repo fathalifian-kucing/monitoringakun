@@ -53,7 +53,7 @@ export default async function DashboardPage() {
 
   const [accounts, logsRes] = await Promise.all([
     fetchAccountsWithSlots(),
-    fetchAccessLogs({ page: 1, pageSize: 100 }),
+    fetchAccessLogs({ page: 1, pageSize: 100, includeCount: false }),
   ]);
 
   const logs = logsRes.items;

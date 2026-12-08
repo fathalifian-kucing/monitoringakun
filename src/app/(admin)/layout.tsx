@@ -9,8 +9,10 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { profile, email } = await requireActiveMember();
-  const notifications = await fetchNotificationsFast();
+  const [{ profile, email }, notifications] = await Promise.all([
+    requireActiveMember(),
+    fetchNotificationsFast(),
+  ]);
 
   return (
     <AdminShell

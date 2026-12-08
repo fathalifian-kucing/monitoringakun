@@ -87,8 +87,55 @@ export function CalendarView({
   nowIso: string;
 }) {
   const router = useRouter();
+  const [isPending, startTransition] = React.useTransition();
+  const serverViewKey = `${selectedAccountId}|${year}|${month}|${mode}|${weekNum}|${dayStr}`;
+  const [localView, setLocalView] = React.useState<{
+    key: string;
+    mode: CalendarMode;
+    weekNum: number;
+    dayStr: string;
+  } | null>(null);
+
+  const activeMode =
+    localView && localView.key === serverViewKey ? localView.mode : mode;
+  const activeWeekNum =
+    localView && localView.key === serverViewKey ? localView.weekNum : weekNum;
+  const activeDayStr =
+    localView && localView.key === serverViewKey ? localView.dayStr : dayStr;
+
   const now = React.useMemo(() => new Date(nowIso), [nowIso]);
   const account = accounts.find((a) => a.id === selectedAccountId) ?? null;
+
+  const parsedLogsBySlot = React.useMemo(() => {
+    const map = new Map<
+      string,
+      Array<{ log: AccessLog; startMs: number; endMs: number }>
+    >();
+    for (const log of logs) {
+      const entry = {
+        log,
+        startMs: new Date(log.login_at).getTime(),
+        endMs: new Date(log.logout_at).getTime(),
+      };
+      const list = map.get(log.slot_id);
+      if (list) {
+        list.push(entry);
+      } else {
+        map.set(log.slot_id, [entry]);
+      }
+    }
+    return map;
+  }, [logs]);
+
+  const parsedAllLogs = React.useMemo(
+    () =>
+      logs.map((log) => ({
+        slotId: log.slot_id,
+        startMs: new Date(log.login_at).getTime(),
+        endMs: new Date(log.logout_at).getTime(),
+      })),
+    [logs]
+  );
 
   const [formOpen, setFormOpen] = React.useState(false);
   const [prefill, setPrefill] = React.useState<PrefillAccessLog | null>(null);
@@ -128,14 +175,23 @@ export function CalendarView({
   );
 
   const activeWeekBlock =
-    weekBlocks.find((b) => b.weekNumber === weekNum) ?? weekBlocks[0];
+    weekBlocks.find((b) => b.weekNumber === activeWeekNum) ?? weekBlocks[0];
 
   const visibleDates = React.useMemo(() => {
-    if (mode === "weekly") return activeWeekBlock.dates;
-    if (mode === "daily") return [dayStr];
-    if (mode === "range") return buildDateRangeArray(rangeStart, rangeEnd);
+    if (activeMode === "weekly") return activeWeekBlock.dates;
+    if (activeMode === "daily") return [activeDayStr];
+    if (activeMode === "range") return buildDateRangeArray(rangeStart, rangeEnd);
     return weekBlocks.flatMap((b) => b.dates);
-  }, [mode, activeWeekBlock, weekBlocks, dayStr, rangeStart, rangeEnd]);
+  }, [activeMode, activeWeekBlock, weekBlocks, activeDayStr, rangeStart, rangeEnd]);
+
+  const visibleDateBounds = React.useMemo(() => {
+    const map = new Map<string, { startMs: number; endMs: number }>();
+    for (const d of visibleDates) {
+      const { start, end } = getWibDayBoundsUtc(d);
+      map.set(d, { startMs: start.getTime(), endMs: end.getTime() });
+    }
+    return map;
+  }, [visibleDates]);
 
   function navigate(params: {
     account?: string;
@@ -147,23 +203,52 @@ export function CalendarView({
     start?: string;
     end?: string;
   }) {
-    const nextMode = params.mode ?? mode;
+    const nextAccount = params.account ?? selectedAccountId;
+    const nextYear = params.year ?? year;
+    const nextMonth = params.month ?? month;
+    const nextMode = params.mode ?? activeMode;
+    const nextWeek = params.week ?? activeWeekNum;
+    const nextDay = params.day ?? activeDayStr;
+
     const sp = new URLSearchParams();
-    sp.set("account", params.account ?? selectedAccountId);
-    sp.set("year", String(params.year ?? year));
-    sp.set("month", String(params.month ?? month));
+    sp.set("account", nextAccount);
+    sp.set("year", String(nextYear));
+    sp.set("month", String(nextMonth));
     sp.set("mode", nextMode);
     if (nextMode === "weekly") {
-      sp.set("week", String(params.week ?? weekNum));
+      sp.set("week", String(nextWeek));
     }
     if (nextMode === "daily") {
-      sp.set("day", params.day ?? dayStr);
+      sp.set("day", nextDay);
     }
     if (nextMode === "range") {
       sp.set("start", params.start ?? rangeStart);
       sp.set("end", params.end ?? rangeEnd);
     }
-    router.push(`/calendar?${sp.toString()}`);
+
+    const loadedMonthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+    const canSwitchLocally =
+      mode !== "range" &&
+      nextMode !== "range" &&
+      nextAccount === selectedAccountId &&
+      nextYear === year &&
+      nextMonth === month &&
+      (nextMode !== "daily" || nextDay.startsWith(loadedMonthPrefix));
+
+    if (canSwitchLocally) {
+      setLocalView({
+        key: serverViewKey,
+        mode: nextMode,
+        weekNum: nextWeek,
+        dayStr: nextDay,
+      });
+      window.history.replaceState(null, "", `/calendar?${sp.toString()}`);
+      return;
+    }
+
+    startTransition(() => {
+      router.push(`/calendar?${sp.toString()}`);
+    });
   }
 
   function stepMonth(delta: number) {
@@ -216,7 +301,7 @@ export function CalendarView({
     if (!isEligibleForNewLog) return;
 
     // Mode Harian tetap langsung buka form 1 jam
-    if (mode === "daily") {
+    if (activeMode === "daily") {
       setEditingLog(null);
       setPrefill({
         accountId: account!.id,
@@ -288,8 +373,8 @@ export function CalendarView({
               setEditingLog(null);
               setPrefill({
                 accountId: account.id,
-                loginDate: mode === "range" ? rangeStart : todayWib,
-                logoutDate: mode === "range" ? rangeEnd : undefined,
+                loginDate: activeMode === "range" ? rangeStart : todayWib,
+                logoutDate: activeMode === "range" ? rangeEnd : undefined,
               });
               setFormOpen(true);
             }}
@@ -326,14 +411,14 @@ export function CalendarView({
                 type="button"
                 onClick={() => setRangePopoverOpen((o) => !o)}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  mode === "range"
+                  activeMode === "range"
                     ? "border-[#F9531E] bg-[#FFF7ED] text-[#EA580C]"
                     : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-[#FDBA74] hover:bg-[#FFF7ED]"
                 }`}
               >
                 <CalendarRange className="h-3.5 w-3.5 text-[#F9531E]" />
                 <span>
-                  {mode === "range"
+                  {activeMode === "range"
                     ? `${formatDateStrShort(rangeStart)} – ${formatDateStrShort(
                         rangeEnd
                       )}`
@@ -344,8 +429,8 @@ export function CalendarView({
               {rangePopoverOpen && (
                 <div className="absolute left-0 right-auto sm:left-auto sm:right-0 mt-2 w-[min(calc(100vw-2rem),20rem)] z-40 rounded-2xl bg-white shadow-sm">
                   <CalendarRangePicker
-                    startDate={mode === "range" ? rangeStart : todayWib}
-                    endDate={mode === "range" ? rangeEnd : todayWib}
+                    startDate={activeMode === "range" ? rangeStart : todayWib}
+                    endDate={activeMode === "range" ? rangeEnd : todayWib}
                     todayWib={todayWib}
                     onRangeChange={(s, e) => {
                       setRangePopoverOpen(false);
@@ -375,7 +460,7 @@ export function CalendarView({
                   type="button"
                   onClick={() => navigate({ mode: m.id })}
                   className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                    mode === m.id
+                    activeMode === m.id
                       ? "bg-[#F9531E] text-white"
                       : "text-[#52525B] hover:text-[#EA580C]"
                   }`}
@@ -400,7 +485,7 @@ export function CalendarView({
             <div className="flex items-center gap-1.5 text-sm font-bold text-[#18181B]">
               <CalendarIcon className="h-4 w-4 text-[#F9531E]" />
               <span>
-                {mode === "range"
+                {activeMode === "range"
                   ? `${formatDateStrShort(rangeStart)} – ${formatDateStrShort(
                       rangeEnd
                     )}`
@@ -416,7 +501,7 @@ export function CalendarView({
               <ChevronRight className="h-4 w-4" />
             </Button>
 
-            {mode === "weekly" && (
+            {activeMode === "weekly" && (
               <Select
                 aria-label="Pilih blok minggu"
                 className="ml-0 sm:ml-2 w-full sm:w-44"
@@ -431,12 +516,12 @@ export function CalendarView({
               </Select>
             )}
 
-            {mode === "daily" && (
+            {activeMode === "daily" && (
               <input
                 type="date"
                 aria-label="Pilih tanggal harian"
                 className="ml-0 sm:ml-2 h-9 w-full sm:w-auto rounded-xl border border-[#E4E4E7] px-2.5 text-xs"
-                value={dayStr}
+                value={activeDayStr}
                 onChange={(e) =>
                   e.target.value && navigate({ day: e.target.value })
                 }
@@ -517,15 +602,19 @@ export function CalendarView({
       )}
 
       {/* Grid Bulanan / Mingguan / Rentang */}
-      {mode !== "daily" ? (
-        <Card className="overflow-hidden">
+      {activeMode !== "daily" ? (
+        <Card
+          className={`overflow-hidden transition-opacity ${
+            isPending ? "opacity-60 pointer-events-none" : ""
+          }`}
+        >
           <div className="md:hidden border-b border-[#E4E4E7] bg-[#FFF7ED]/70 px-3 py-1.5 text-[11px] font-medium text-[#9A3412]">
             Geser tabel ke samping untuk melihat semua tanggal & user →
           </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
-                {mode === "monthly" && (
+                {activeMode === "monthly" && (
                   <tr className="bg-[#FFF7ED] text-[#9A3412]">
                     <th className="sticky left-0 z-20 min-w-[90px] border border-[#E4E4E7] bg-[#FFF7ED] px-3 py-2 text-left">
                       Blok Minggu
@@ -547,7 +636,7 @@ export function CalendarView({
                   </th>
                   {visibleDates.map((d) => {
                     const dayNum =
-                      mode === "range"
+                      activeMode === "range"
                         ? formatDateStrShort(d).slice(0, 6)
                         : d.slice(8, 10);
                     const isToday = d === todayWib;
@@ -566,28 +655,25 @@ export function CalendarView({
                 </tr>
               </thead>
               <tbody>
-                {slots.map((slot) => (
+                {slots.map((slot) => {
+                  const slotEntries = parsedLogsBySlot.get(slot.id) ?? [];
+                  return (
                   <tr key={slot.id}>
                     <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-2.5 font-semibold text-[#18181B]">
                       User {slot.slot_number}
                     </td>
                     {visibleDates.map((d) => {
-                      const { start, end } = getWibDayBoundsUtc(d);
-                      const dStart = start.getTime();
-                      const dEnd = end.getTime();
+                      const bounds = visibleDateBounds.get(d)!;
+                      const dStart = bounds.startMs;
+                      const dEnd = bounds.endMs;
 
-                      const activeInDay = logs.filter((l) => {
-                        if (l.slot_id !== slot.id) return false;
-                        const ls = new Date(l.login_at).getTime();
-                        const le = new Date(l.logout_at).getTime();
-                        return ls < dEnd && le > dStart;
-                      });
+                      const activeInDay = slotEntries
+                        .filter((e) => e.startMs < dEnd && e.endMs > dStart)
+                        .map((e) => e.log);
 
-                      const midnightLogout = logs.filter((l) => {
-                        if (l.slot_id !== slot.id) return false;
-                        const le = new Date(l.logout_at).getTime();
-                        return le === dStart;
-                      });
+                      const midnightLogout = slotEntries
+                        .filter((e) => e.endMs === dStart)
+                        .map((e) => e.log);
 
                       const isToday = d === todayWib;
                       const isRangeDraftCell =
@@ -716,7 +802,8 @@ export function CalendarView({
                       );
                     })}
                   </tr>
-                ))}
+                );
+                })}
 
                 {/* Baris Rekap Harian */}
                 {(["Terisi", "Kosong", "Login", "Logout"] as const).map(
@@ -726,26 +813,20 @@ export function CalendarView({
                         {metric}
                       </td>
                       {visibleDates.map((d) => {
-                        const { start, end } = getWibDayBoundsUtc(d);
-                        const dStart = start.getTime();
-                        const dEnd = end.getTime();
+                        const bounds = visibleDateBounds.get(d)!;
+                        const dStart = bounds.startMs;
+                        const dEnd = bounds.endMs;
                         const occupiedSlots = new Set(
-                          logs
-                            .filter((l) => {
-                              const ls = new Date(l.login_at).getTime();
-                              const le = new Date(l.logout_at).getTime();
-                              return ls < dEnd && le > dStart;
-                            })
-                            .map((l) => l.slot_id)
+                          parsedAllLogs
+                            .filter((l) => l.startMs < dEnd && l.endMs > dStart)
+                            .map((l) => l.slotId)
                         ).size;
-                        const logins = logs.filter((l) => {
-                          const ls = new Date(l.login_at).getTime();
-                          return ls >= dStart && ls < dEnd;
-                        }).length;
-                        const logouts = logs.filter((l) => {
-                          const le = new Date(l.logout_at).getTime();
-                          return le >= dStart && le < dEnd;
-                        }).length;
+                        const logins = parsedAllLogs.filter(
+                          (l) => l.startMs >= dStart && l.startMs < dEnd
+                        ).length;
+                        const logouts = parsedAllLogs.filter(
+                          (l) => l.endMs >= dStart && l.endMs < dEnd
+                        ).length;
 
                         const val =
                           metric === "Terisi"
@@ -774,9 +855,13 @@ export function CalendarView({
         </Card>
       ) : (
         /* Mode Harian: Timeline 00:00–24:00 WIB */
-        <Card className="overflow-hidden">
+        <Card
+          className={`overflow-hidden transition-opacity ${
+            isPending ? "opacity-60 pointer-events-none" : ""
+          }`}
+        >
           <div className="border-b border-[#E4E4E7] bg-[#FFF7ED] px-4 py-2.5 text-sm font-semibold text-[#9A3412]">
-            Timeline Harian WIB — {dayStr}
+            Timeline Harian WIB — {activeDayStr}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
@@ -797,8 +882,11 @@ export function CalendarView({
               </thead>
               <tbody>
                 {slots.map((slot) => {
-                  const { start } = getWibDayBoundsUtc(dayStr);
-                  const dStart = start.getTime();
+                  const bounds = visibleDateBounds.get(activeDayStr);
+                  const dStart =
+                    bounds?.startMs ??
+                    getWibDayBoundsUtc(activeDayStr).start.getTime();
+                  const slotEntries = parsedLogsBySlot.get(slot.id) ?? [];
                   return (
                     <tr key={slot.id}>
                       <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-3 font-semibold text-[#18181B]">
@@ -807,12 +895,9 @@ export function CalendarView({
                       {Array.from({ length: 24 }, (_, h) => {
                         const hStart = dStart + h * 3600 * 1000;
                         const hEnd = hStart + 3600 * 1000;
-                        const hit = logs.filter((l) => {
-                          if (l.slot_id !== slot.id) return false;
-                          const ls = new Date(l.login_at).getTime();
-                          const le = new Date(l.logout_at).getTime();
-                          return ls < hEnd && le > hStart;
-                        });
+                        const hit = slotEntries
+                          .filter((e) => e.startMs < hEnd && e.endMs > hStart)
+                          .map((e) => e.log);
                         if (hit.length === 0) {
                           return (
                             <td
@@ -821,7 +906,7 @@ export function CalendarView({
                                 handleEmptyCellClick(
                                   slot.id,
                                   slot.slot_number,
-                                  dayStr,
+                                  activeDayStr,
                                   `${String(h).padStart(2, "0")}:00`
                                 )
                               }
@@ -839,7 +924,7 @@ export function CalendarView({
                             onClick={() =>
                               setDetailLogs({
                                 slotNumber: slot.slot_number,
-                                dateLabel: `${dayStr} ${String(h).padStart(2, "0")}:00 WIB`,
+                                dateLabel: `${activeDayStr} ${String(h).padStart(2, "0")}:00 WIB`,
                                 items: hit,
                               })
                             }

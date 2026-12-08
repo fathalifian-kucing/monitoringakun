@@ -1,13 +1,5 @@
-import Link from "next/link";
-import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/shared/empty-state";
-import { AccessStatusBadge } from "@/components/shared/status-badge";
 import { fetchAccessLogs } from "@/features/access-logs/actions";
-import {
-  computeAccessStatus,
-  computeDurationHours,
-  formatWibDateTime,
-} from "@/lib/time/wib";
+import { HistoryView } from "@/features/history/history-view";
 
 export const dynamic = "force-dynamic";
 
@@ -19,132 +11,34 @@ export default async function HistoryPage({
   const params = await searchParams;
   const tab = params.tab === "archived" ? "archived" : "ended";
   const now = new Date();
+  const nowMs = now.getTime();
 
-  const { items } = await fetchAccessLogs({
-    onlyArchived: tab === "archived",
-    page: 1,
-    pageSize: 100,
-  });
+  const [activeRes, archivedRes] = await Promise.all([
+    fetchAccessLogs({
+      onlyArchived: false,
+      page: 1,
+      pageSize: 100,
+      includeCount: false,
+    }),
+    fetchAccessLogs({
+      onlyArchived: true,
+      page: 1,
+      pageSize: 100,
+      includeCount: false,
+    }),
+  ]);
 
-  const rows =
-    tab === "archived"
-      ? items
-      : items.filter((l) => new Date(l.logout_at).getTime() <= now.getTime());
+  const endedLogs = activeRes.items.filter(
+    (l) => new Date(l.logout_at).getTime() <= nowMs
+  );
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
-            Riwayat Akses & Arsip
-          </h1>
-          <p className="text-sm text-[#71717A]">
-            Log akses yang telah berakhir maupun yang diarsipkan (soft delete).
-          </p>
-        </div>
-
-        <div className="inline-flex rounded-full border border-[#E4E4E7] bg-white p-1">
-          <Link
-            href="/history?tab=ended"
-            className={`rounded-full px-3.5 py-1 text-xs font-semibold ${
-              tab === "ended"
-                ? "bg-[#F9531E] text-white"
-                : "text-[#52525B] hover:text-[#EA580C]"
-            }`}
-          >
-            Akses Berakhir
-          </Link>
-          <Link
-            href="/history?tab=archived"
-            className={`rounded-full px-3.5 py-1 text-xs font-semibold ${
-              tab === "archived"
-                ? "bg-[#F9531E] text-white"
-                : "text-[#52525B] hover:text-[#EA580C]"
-            }`}
-          >
-            Arsip Log
-          </Link>
-        </div>
-      </div>
-
-      {rows.length === 0 ? (
-        <EmptyState
-          title={
-            tab === "archived"
-              ? "Belum ada log yang diarsipkan"
-              : "Belum ada riwayat akses yang berakhir"
-          }
-          description="Catatan historis tetap tersimpan tanpa menghapus data lama."
-        />
-      ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="bg-[#FFF7ED] text-[#9A3412]">
-                <tr>
-                  <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Pengguna
-                  </th>
-                  <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Akun / User
-                  </th>
-                  <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Login (WIB)
-                  </th>
-                  <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Logout (WIB)
-                  </th>
-                  <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    Durasi
-                  </th>
-                  <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
-                    {tab === "archived" ? "Alasan Arsip" : "Status"}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E4E4E7]">
-                {rows.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#FFF7ED]/40">
-                    <td className="px-4 py-3 font-semibold text-[#18181B]">
-                      {log.customer_name}
-                      <p className="text-xs font-normal text-slate-500">
-                        {log.location}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {log.account_name} (User {log.slot_number})
-                    </td>
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">
-                      {formatWibDateTime(log.login_at)}
-                    </td>
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">
-                      {formatWibDateTime(log.logout_at)}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {computeDurationHours(log.login_at, log.logout_at)} jam
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {tab === "archived" ? (
-                        <span className="rounded bg-[#E5E7EB] px-2 py-0.5 text-slate-700">
-                          {log.deletion_reason || "Diarsipkan"}
-                        </span>
-                      ) : (
-                        <AccessStatusBadge
-                          status={computeAccessStatus(
-                            now,
-                            log.login_at,
-                            log.logout_at
-                          )}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-    </div>
+    <HistoryView
+      key={tab}
+      initialTab={tab}
+      endedLogs={endedLogs}
+      archivedLogs={archivedRes.items}
+      nowIso={now.toISOString()}
+    />
   );
 }

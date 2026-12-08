@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
@@ -10,6 +10,7 @@ import {
   History,
   KeyRound,
   LayoutGrid,
+  Loader2,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -62,6 +63,44 @@ const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: "/settings", title: "Pengaturan" },
 ];
 
+function WibClockBadge() {
+  const [wibClock, setWibClock] = React.useState<string>("");
+
+  React.useEffect(() => {
+    const updateClock = () => setWibClock(formatWibDateTime(new Date()));
+    updateClock();
+    const timer = window.setInterval(updateClock, 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="flex items-center gap-1.5 rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-medium text-[#9A3412]">
+      <Clock className="h-3.5 w-3.5 shrink-0 text-[#F9531E]" />
+      <span className="whitespace-nowrap">
+        {wibClock ? (
+          <>
+            <span className="sm:hidden">{wibClock.slice(-9)}</span>
+            <span className="hidden sm:inline">{wibClock}</span>
+          </>
+        ) : (
+          "WIB"
+        )}
+      </span>
+    </div>
+  );
+}
+
+function LinkPendingSpinner() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <Loader2
+      className="ml-auto h-3.5 w-3.5 shrink-0 animate-spin text-[#F9531E]"
+      aria-hidden="true"
+    />
+  );
+}
+
 export function AdminShell({
   profile,
   email,
@@ -77,14 +116,28 @@ export function AdminShell({
   const router = useRouter();
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [wibClock, setWibClock] = React.useState<string>("");
+  const [pendingNav, setPendingNav] = React.useState<{
+    targetHref: string;
+    originPathname: string;
+  } | null>(null);
+  const prefetchedAtRef = React.useRef<Map<string, number>>(new Map());
 
-  React.useEffect(() => {
-    const updateClock = () => setWibClock(formatWibDateTime(new Date()));
-    updateClock();
-    const timer = window.setInterval(updateClock, 30000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const pendingHref =
+    pendingNav && pendingNav.originPathname === pathname
+      ? pendingNav.targetHref
+      : null;
+
+  const prefetchRoute = React.useCallback(
+    (href: string) => {
+      if (pathname === href) return;
+      const now = Date.now();
+      const last = prefetchedAtRef.current.get(href) ?? 0;
+      if (now - last < 25000) return;
+      prefetchedAtRef.current.set(href, now);
+      router.prefetch(href);
+    },
+    [pathname, router]
+  );
 
   async function handleSignOut() {
     try {
@@ -169,13 +222,25 @@ export function AdminShell({
               </p>
             )}
             {group.items.map(({ href, label, Icon }) => {
-              const active =
+              const isCurrent =
                 pathname === href || pathname.startsWith(`${href}/`);
+              const active = pendingHref ? pendingHref === href : isCurrent;
               return (
                 <Link
                   key={href}
                   href={href}
-                  onClick={() => setMobileOpen(false)}
+                  onMouseEnter={() => prefetchRoute(href)}
+                  onFocus={() => prefetchRoute(href)}
+                  onTouchStart={() => prefetchRoute(href)}
+                  onClick={() => {
+                    if (!isCurrent) {
+                      setPendingNav({
+                        targetHref: href,
+                        originPathname: pathname,
+                      });
+                    }
+                    setMobileOpen(false);
+                  }}
                   title={collapsed ? label : undefined}
                   className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] transition-colors ${
                     active
@@ -190,6 +255,7 @@ export function AdminShell({
                     aria-hidden="true"
                   />
                   {!collapsed && <span className="truncate">{label}</span>}
+                  {!collapsed && <LinkPendingSpinner />}
                 </Link>
               );
             })}
@@ -289,19 +355,7 @@ export function AdminShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-medium text-[#9A3412]">
-              <Clock className="h-3.5 w-3.5 shrink-0 text-[#F9531E]" />
-              <span className="whitespace-nowrap">
-                {wibClock ? (
-                  <>
-                    <span className="sm:hidden">{wibClock.slice(-9)}</span>
-                    <span className="hidden sm:inline">{wibClock}</span>
-                  </>
-                ) : (
-                  "WIB"
-                )}
-              </span>
-            </div>
+            <WibClockBadge />
             <NotificationBell initialNotifications={initialNotifications} />
           </div>
         </header>
