@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { AccessStatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -94,15 +94,6 @@ export function LogoutScheduleView({
         <p className="text-sm text-[#71717A]">
           Agenda berakhirnya jadwal akses pengguna berdasarkan waktu WIB.
         </p>
-      </div>
-
-      <div className="flex items-start gap-2.5 rounded-xl border border-[#FDBA74] bg-[#FFD39E]/40 p-4 text-xs text-[#7C2D12]">
-        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-        <span>
-          <strong>Catatan penting:</strong> Berakhirnya jadwal bukan bukti
-          sesi Claude sudah dicabut. Pastikan tindakan pencabutan akses dilakukan
-          secara operasional di luar aplikasi sebelum alokasi ulang slot.
-        </span>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

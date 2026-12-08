@@ -124,6 +124,9 @@ export function CalendarView({
         map.set(log.slot_id, [entry]);
       }
     }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.startMs - b.startMs);
+    }
     return map;
   }, [logs]);
 
@@ -132,7 +135,9 @@ export function CalendarView({
   const [editingLog, setEditingLog] =
     React.useState<AccessLogWithRelation | null>(null);
   const [detailLogs, setDetailLogs] = React.useState<{
+    slotId: string;
     slotNumber: number;
+    rawDate: string;
     dateLabel: string;
     items: AccessLog[];
   } | null>(null);
@@ -286,9 +291,13 @@ export function CalendarView({
     slotId: string,
     slotNumber: number,
     date: string,
-    hour = "09:00"
+    hour?: string
   ) {
     if (!isEligibleForNewLog) return;
+
+    const liveWib = getWibParts(new Date());
+    const effectiveHour =
+      hour ?? (date === liveWib.dateStr ? liveWib.timeStr : "09:00");
 
     // Mode Harian tetap langsung buka form 1 jam
     if (activeMode === "daily") {
@@ -297,7 +306,7 @@ export function CalendarView({
         accountId: account!.id,
         slotId,
         loginDate: date,
-        loginTime: hour,
+        loginTime: effectiveHour,
       });
       setFormOpen(true);
       return;
@@ -313,15 +322,18 @@ export function CalendarView({
       gridRangeDraft.startDate <= date ? gridRangeDraft.startDate : date;
     const end =
       gridRangeDraft.startDate <= date ? date : gridRangeDraft.startDate;
+    const startHour =
+      hour ?? (start === liveWib.dateStr ? liveWib.timeStr : "09:00");
     setGridRangeDraft(null);
     setEditingLog(null);
     setPrefill({
       accountId: account!.id,
       slotId,
       loginDate: start,
-      loginTime: hour,
+      loginTime: startHour,
       logoutDate: end,
-      logoutTime: end === start ? "18:00" : hour,
+      logoutTime:
+        end === start ? (startHour >= "18:00" ? "23:59" : "18:00") : startHour,
     });
     setFormOpen(true);
   }
@@ -557,13 +569,17 @@ export function CalendarView({
               size="sm"
               onClick={() => {
                 const draft = gridRangeDraft;
+                const liveWib = getWibParts(new Date());
                 setGridRangeDraft(null);
                 setEditingLog(null);
                 setPrefill({
                   accountId: account.id,
                   slotId: draft.slotId,
                   loginDate: draft.startDate,
-                  loginTime: "09:00",
+                  loginTime:
+                    draft.startDate === liveWib.dateStr
+                      ? liveWib.timeStr
+                      : "09:00",
                 });
                 setFormOpen(true);
               }}
@@ -705,7 +721,9 @@ export function CalendarView({
                             key={d}
                             onClick={() =>
                               setDetailLogs({
+                                slotId: slot.id,
                                 slotNumber: slot.slot_number,
+                                rawDate: d,
                                 dateLabel: d,
                                 items: midnightLogout,
                               })
@@ -722,30 +740,52 @@ export function CalendarView({
                         );
                       }
 
+                      let displayLog = activeInDay[0];
                       if (activeInDay.length > 1) {
-                        return (
-                          <td
-                            key={d}
-                            onClick={() =>
-                              setDetailLogs({
-                                slotNumber: slot.slot_number,
-                                dateLabel: d,
-                                items: activeInDay,
-                              })
-                            }
-                            className="border border-[#E4E4E7] bg-[#DCFCE7] px-1.5 py-1.5 text-center cursor-pointer hover:opacity-90"
-                          >
-                            <div className="inline-block rounded-full bg-[#EA580C] px-2 py-0.5 text-[10px] font-bold text-white">
-                              MULTI ({activeInDay.length})
-                            </div>
-                            <div className="mt-0.5 truncate text-[10px] font-medium text-[#166534]">
-                              Klik detail
-                            </div>
-                          </td>
-                        );
+                        const latest = activeInDay[activeInDay.length - 1];
+                        const latestStart = new Date(latest.login_at).getTime();
+                        const allPreviousEnded = activeInDay
+                          .slice(0, -1)
+                          .every(
+                            (prev) =>
+                              new Date(prev.logout_at).getTime() <= latestStart
+                          );
+
+                        // Jika user sebelumnya sudah logout lalu diisi user baru di hari yang sama,
+                        // ganti tampilan status OUT lama dengan status IN pengguna yang baru.
+                        if (
+                          latestStart >= dStart &&
+                          latestStart < dEnd &&
+                          allPreviousEnded
+                        ) {
+                          displayLog = latest;
+                        } else {
+                          return (
+                            <td
+                              key={d}
+                              onClick={() =>
+                                setDetailLogs({
+                                  slotId: slot.id,
+                                  slotNumber: slot.slot_number,
+                                  rawDate: d,
+                                  dateLabel: d,
+                                  items: activeInDay,
+                                })
+                              }
+                              className="border border-[#E4E4E7] bg-[#DCFCE7] px-1.5 py-1.5 text-center cursor-pointer hover:opacity-90"
+                            >
+                              <div className="inline-block rounded-full bg-[#EA580C] px-2 py-0.5 text-[10px] font-bold text-white">
+                                MULTI ({activeInDay.length})
+                              </div>
+                              <div className="mt-0.5 truncate text-[10px] font-medium text-[#166534]">
+                                Klik detail
+                              </div>
+                            </td>
+                          );
+                        }
                       }
 
-                      const log = activeInDay[0];
+                      const log = displayLog;
                       const lStart = new Date(log.login_at).getTime();
                       const lEnd = new Date(log.logout_at).getTime();
                       const isLoginDay = lStart >= dStart && lStart < dEnd;
@@ -773,7 +813,9 @@ export function CalendarView({
                           key={d}
                           onClick={() =>
                             setDetailLogs({
+                              slotId: slot.id,
                               slotNumber: slot.slot_number,
+                              rawDate: d,
                               dateLabel: d,
                               items: activeInDay,
                             })
@@ -868,7 +910,9 @@ export function CalendarView({
                             key={h}
                             onClick={() =>
                               setDetailLogs({
+                                slotId: slot.id,
                                 slotNumber: slot.slot_number,
+                                rawDate: activeDayStr,
                                 dateLabel: `${activeDayStr} ${String(h).padStart(2, "0")}:00 WIB`,
                                 items: hit,
                               })
@@ -951,6 +995,50 @@ export function CalendarView({
                 </div>
               </div>
             ))}
+            {isEligibleForNewLog && (() => {
+              const latestItem = detailLogs.items[detailLogs.items.length - 1];
+              const latestLogoutP = latestItem
+                ? getWibParts(latestItem.logout_at)
+                : null;
+              const canFillAfter =
+                !latestLogoutP ||
+                latestLogoutP.dateStr <= detailLogs.rawDate;
+              if (!canFillAfter) return null;
+              const liveWib = getWibParts(new Date());
+              const suggestedTime =
+                detailLogs.rawDate === liveWib.dateStr
+                  ? latestLogoutP &&
+                    latestLogoutP.dateStr === detailLogs.rawDate &&
+                    latestLogoutP.timeStr > liveWib.timeStr
+                    ? latestLogoutP.timeStr
+                    : liveWib.timeStr
+                  : latestLogoutP && latestLogoutP.dateStr === detailLogs.rawDate
+                    ? latestLogoutP.timeStr
+                    : "09:00";
+
+              return (
+                <div className="border-t border-[#E4E4E7] pt-3 flex justify-end">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const target = detailLogs;
+                      setDetailLogs(null);
+                      setEditingLog(null);
+                      setPrefill({
+                        accountId: account.id,
+                        slotId: target.slotId,
+                        loginDate: target.rawDate,
+                        loginTime: suggestedTime,
+                      });
+                      setFormOpen(true);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Tambah Pengguna di User {detailLogs.slotNumber}
+                  </Button>
+                </div>
+              );
+            })()}
           </div>
         )}
       </Dialog>

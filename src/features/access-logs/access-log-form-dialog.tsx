@@ -135,8 +135,12 @@ export function AccessLogFormDialog({
       setSelectedAccountId(accId);
       const accSlots = accounts.find((a) => a.id === accId)?.slots ?? [];
       const defaultSlotId = prefill?.slotId || accSlots[0]?.id || "";
-      const startDate = prefill?.loginDate || todayWib;
-      const startTime = prefill?.loginTime || "09:00";
+      const liveWib = getWibParts(new Date());
+      const effectiveTodayWib = liveWib.dateStr || todayWib;
+      const startDate = prefill?.loginDate || effectiveTodayWib;
+      const startTime =
+        prefill?.loginTime ||
+        (startDate === effectiveTodayWib ? liveWib.timeStr : "09:00");
 
       if (prefill?.logoutDate) {
         reset({
