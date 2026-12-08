@@ -339,7 +339,7 @@ export function CalendarView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-1 flex-col space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
@@ -610,26 +610,26 @@ export function CalendarView({
       {/* Grid Bulanan / Mingguan / Rentang */}
       {activeMode !== "daily" ? (
         <Card
-          className={`overflow-hidden transition-opacity ${
+          className={`flex flex-1 flex-col overflow-hidden border-[#18181B] transition-opacity ${
             isPending ? "opacity-60 pointer-events-none" : ""
           }`}
         >
-          <div className="md:hidden border-b border-[#E4E4E7] bg-[#FFF7ED]/70 px-3 py-1.5 text-[11px] font-medium text-[#9A3412]">
+          <div className="md:hidden border-b border-[#18181B] bg-[#FFF7ED] px-3 py-1.5 text-[11px] font-medium text-[#9A3412]">
             Geser tabel ke samping untuk melihat semua tanggal & user →
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
+          <div className="flex flex-1 flex-col overflow-auto">
+            <table className="w-full min-h-full border-collapse text-xs">
               <thead>
                 {activeMode === "monthly" && (
-                  <tr className="bg-[#FFF7ED] text-[#9A3412]">
-                    <th className="sticky left-0 z-20 min-w-[90px] border border-[#E4E4E7] bg-[#FFF7ED] px-3 py-2 text-left">
+                  <tr className="bg-[#FFF7ED] text-[#18181B]">
+                    <th className="sticky left-0 z-20 min-w-[104px] border border-[#18181B] bg-[#FFF7ED] px-3.5 py-2.5 text-left text-xs font-bold shadow-[inset_-1px_0_0_#18181B]">
                       Blok Minggu
                     </th>
                     {weekBlocks.map((b) => (
                       <th
                         key={b.weekNumber}
                         colSpan={b.dates.length}
-                        className="border border-[#E4E4E7] px-2 py-1.5 text-center font-semibold"
+                        className="border border-[#18181B] px-2 py-2 text-center text-xs font-bold"
                       >
                         {b.label} ({b.startDay}–{b.endDay})
                       </th>
@@ -637,7 +637,7 @@ export function CalendarView({
                   </tr>
                 )}
                 <tr className="bg-[#F9531E] text-white">
-                  <th className="sticky left-0 z-20 min-w-[90px] border border-[#FDBA74] bg-[#F9531E] px-3 py-2 text-left font-semibold">
+                  <th className="sticky left-0 z-20 min-w-[104px] border border-[#18181B] bg-[#F9531E] px-3.5 py-2.5 text-left text-xs font-bold shadow-[inset_-1px_0_0_#18181B]">
                     User
                   </th>
                   {visibleDates.map((d) => {
@@ -649,12 +649,12 @@ export function CalendarView({
                     return (
                       <th
                         key={d}
-                        className={`min-w-[84px] border border-[#FDBA74] px-2 py-2 text-center font-semibold ${
-                          isToday ? "bg-[#C2410C] underline" : ""
+                        className={`min-w-[96px] border border-[#18181B] px-2.5 py-2.5 text-center text-xs font-bold ${
+                          isToday ? "bg-[#9A3412] underline" : ""
                         }`}
                       >
                         {dayNum}
-                        {isToday ? " (Hari ini)" : ""}
+                        {isToday ? " (Hari Ini)" : ""}
                       </th>
                     );
                   })}
@@ -664,8 +664,8 @@ export function CalendarView({
                 {slots.map((slot) => {
                   const slotEntries = parsedLogsBySlot.get(slot.id) ?? [];
                   return (
-                  <tr key={slot.id}>
-                    <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-2.5 font-semibold text-[#18181B]">
+                  <tr key={slot.id} className="min-h-[84px]">
+                    <td className="sticky left-0 z-10 border border-[#18181B] bg-[#FAFAFA] px-3.5 py-3 text-sm font-bold text-[#18181B] shadow-[inset_-1px_0_0_#18181B]">
                       User {slot.slot_number}
                     </td>
                     {visibleDates.map((d) => {
@@ -693,15 +693,15 @@ export function CalendarView({
                             onClick={() =>
                               handleEmptyCellClick(slot.id, slot.slot_number, d)
                             }
-                            className={`border border-[#E4E4E7] px-1.5 py-2 text-center text-[11px] transition-colors ${
+                            className={`border border-[#18181B] px-2 py-3 text-center text-sm transition-colors ${
                               isRangeDraftCell
                                 ? "bg-[#F9531E] text-white font-bold cursor-pointer"
                                 : isEligibleForNewLog
-                                  ? "text-[#A1A1AA] hover:bg-[#FFF7ED] cursor-pointer"
-                                  : "bg-[#F4F4F5]/60 text-[#A1A1AA]"
+                                  ? "bg-white text-[#71717A] hover:bg-[#FFF7ED] cursor-pointer"
+                                  : "bg-[#F4F4F5] text-[#A1A1AA]"
                             } ${
                               isToday && !isRangeDraftCell
-                                ? "ring-1 ring-inset ring-[#F9531E]"
+                                ? "ring-2 ring-inset ring-[#F9531E]"
                                 : ""
                             }`}
                             title={
@@ -728,12 +728,12 @@ export function CalendarView({
                                 items: midnightLogout,
                               })
                             }
-                            className="border border-[#E4E4E7] bg-[#FEF3C7] px-1.5 py-1.5 text-center cursor-pointer hover:opacity-90"
+                            className="border border-[#18181B] bg-[#FDE68A] px-2 py-3 text-center cursor-pointer hover:brightness-95"
                           >
-                            <div className="font-semibold text-[#92400E]">
+                            <div className="text-[11px] font-extrabold text-[#78350F]">
                               LOGOUT 00:00
                             </div>
-                            <div className="truncate text-[10px]">
+                            <div className="mt-0.5 truncate text-xs font-semibold text-[#18181B]">
                               {midnightLogout[0].customer_name}
                             </div>
                           </td>
@@ -772,12 +772,12 @@ export function CalendarView({
                                   items: activeInDay,
                                 })
                               }
-                              className="border border-[#E4E4E7] bg-[#DCFCE7] px-1.5 py-1.5 text-center cursor-pointer hover:opacity-90"
+                              className="border border-[#18181B] bg-[#BBF7D0] px-2 py-3 text-center cursor-pointer hover:brightness-95"
                             >
-                              <div className="inline-block rounded-full bg-[#EA580C] px-2 py-0.5 text-[10px] font-bold text-white">
+                              <div className="inline-block rounded-full bg-[#EA580C] px-2 py-0.5 text-[11px] font-bold text-white">
                                 MULTI ({activeInDay.length})
                               </div>
-                              <div className="mt-0.5 truncate text-[10px] font-medium text-[#166534]">
+                              <div className="mt-1 truncate text-[11px] font-semibold text-[#14532D]">
                                 Klik detail
                               </div>
                             </td>
@@ -792,19 +792,19 @@ export function CalendarView({
                       const isLogoutDay = lEnd > dStart && lEnd <= dEnd;
                       const isFuture = lStart > now.getTime();
 
-                      let cellBg = "bg-[#DCFCE7] text-[#166534]";
+                      let cellBg = "bg-[#BBF7D0] text-[#14532D]";
                       let tag = "AKTIF";
                       if (isFuture && isLoginDay) {
-                        cellBg = "bg-[#FFF7ED] text-[#C2410C]";
+                        cellBg = "bg-[#FFEDD5] text-[#9A3412]";
                         tag = `TERJADWAL ${getWibParts(log.login_at).timeStr}`;
                       } else if (isLoginDay && isLogoutDay) {
-                        cellBg = "bg-[#FFEDD5] text-[#9A3412]";
+                        cellBg = "bg-[#FED7AA] text-[#7C2D12]";
                         tag = `${getWibParts(log.login_at).timeStr}–${getWibParts(log.logout_at).timeStr}`;
                       } else if (isLoginDay) {
-                        cellBg = "bg-[#FFEDD5] text-[#9A3412]";
+                        cellBg = "bg-[#FED7AA] text-[#7C2D12]";
                         tag = `IN ${getWibParts(log.login_at).timeStr}`;
                       } else if (isLogoutDay) {
-                        cellBg = "bg-[#FEF3C7] text-[#92400E]";
+                        cellBg = "bg-[#FDE68A] text-[#78350F]";
                         tag = `OUT ${getWibParts(log.logout_at).timeStr}`;
                       }
 
@@ -820,14 +820,14 @@ export function CalendarView({
                               items: activeInDay,
                             })
                           }
-                          className={`border border-[#E4E4E7] px-1.5 py-1.5 cursor-pointer hover:opacity-90 ${cellBg} ${
-                            isToday ? "ring-1 ring-inset ring-[#F9531E]" : ""
+                          className={`border border-[#18181B] px-2 py-3 cursor-pointer hover:brightness-95 ${cellBg} ${
+                            isToday ? "ring-2 ring-inset ring-[#EA580C]" : ""
                           }`}
                         >
-                          <div className="font-bold text-[10px] whitespace-nowrap">
+                          <div className="text-[11px] font-extrabold whitespace-nowrap">
                             {tag}
                           </div>
-                          <div className="truncate font-medium text-[11px]">
+                          <div className="mt-0.5 truncate text-xs font-semibold text-[#18181B]">
                             {log.customer_name}
                           </div>
                         </td>
@@ -843,24 +843,24 @@ export function CalendarView({
       ) : (
         /* Mode Harian: Timeline 00:00–24:00 WIB */
         <Card
-          className={`overflow-hidden transition-opacity ${
+          className={`flex flex-1 flex-col overflow-hidden border-[#18181B] transition-opacity ${
             isPending ? "opacity-60 pointer-events-none" : ""
           }`}
         >
-          <div className="border-b border-[#E4E4E7] bg-[#FFF7ED] px-4 py-2.5 text-sm font-semibold text-[#9A3412]">
+          <div className="border-b border-[#18181B] bg-[#FFF7ED] px-4 py-2.5 text-sm font-bold text-[#9A3412]">
             Timeline Harian WIB — {activeDayStr}
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
+          <div className="flex flex-1 flex-col overflow-auto">
+            <table className="w-full min-h-full border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F9531E] text-white">
-                  <th className="sticky left-0 z-20 min-w-[84px] border border-[#FDBA74] bg-[#F9531E] px-3 py-2 text-left">
+                  <th className="sticky left-0 z-20 min-w-[96px] border border-[#18181B] bg-[#F9531E] px-3.5 py-2.5 text-left font-bold shadow-[inset_-1px_0_0_#18181B]">
                     User
                   </th>
                   {Array.from({ length: 24 }, (_, h) => (
                     <th
                       key={h}
-                      className="min-w-[44px] border border-[#FDBA74] px-1 py-2 text-center font-medium"
+                      className="min-w-[46px] border border-[#18181B] px-1 py-2.5 text-center font-bold"
                     >
                       {String(h).padStart(2, "0")}
                     </th>
@@ -875,8 +875,8 @@ export function CalendarView({
                     getWibDayBoundsUtc(activeDayStr).start.getTime();
                   const slotEntries = parsedLogsBySlot.get(slot.id) ?? [];
                   return (
-                    <tr key={slot.id}>
-                      <td className="sticky left-0 z-10 border border-[#E4E4E7] bg-white px-3 py-3 font-semibold text-[#18181B]">
+                    <tr key={slot.id} className="min-h-[84px]">
+                      <td className="sticky left-0 z-10 border border-[#18181B] bg-[#FAFAFA] px-3.5 py-3 text-sm font-bold text-[#18181B] shadow-[inset_-1px_0_0_#18181B]">
                         User {slot.slot_number}
                       </td>
                       {Array.from({ length: 24 }, (_, h) => {
@@ -897,10 +897,10 @@ export function CalendarView({
                                   `${String(h).padStart(2, "0")}:00`
                                 )
                               }
-                              className={`border border-[#E4E4E7] px-1 py-2 ${
+                              className={`border border-[#18181B] px-1 py-2 ${
                                 isEligibleForNewLog
-                                  ? "hover:bg-[#FFF7ED] cursor-pointer"
-                                  : "bg-[#F4F4F5]/60"
+                                  ? "bg-white hover:bg-[#FFF7ED] cursor-pointer"
+                                  : "bg-[#F4F4F5]"
                               }`}
                             />
                           );
@@ -918,7 +918,7 @@ export function CalendarView({
                               })
                             }
                             title={hit.map((x) => x.customer_name).join(", ")}
-                            className="border border-[#E4E4E7] bg-[#DCFCE7] px-1 py-2 text-center font-semibold text-[#166534] cursor-pointer"
+                            className="border border-[#18181B] bg-[#BBF7D0] px-1 py-2 text-center font-bold text-[#14532D] cursor-pointer hover:brightness-95"
                           >
                             {hit.length > 1 ? `M(${hit.length})` : "●"}
                           </td>
