@@ -33,7 +33,7 @@
 - **Test dijalankan dan hasil:**
   - `npm run typecheck`: Lulus (0 error).
   - `npm run lint`: Lulus (0 error, 1 warning dari `watch()` React Hook Form).
-  - `npm test`: Lulus — 2 file test, 15/15 unit test (`T01`–`T07`, `T11`–`T19`, `T20`–`T21`, `T25`–`T26`, `T34`, serta kapasitas User fleksibel 3 & 4).
+  - `npm test`: Lulus — 3 file test, 19/19 unit test (`T01`–`T07`, `T11`–`T19`, `T20`–`T21`, `T25`–`T26`, `T34`, kapasitas User fleksibel 3 & 4, serta validasi login berbasis username).
   - `npm run build` (`next build --webpack`): Lulus — semua 12 route & proxy terkompilasi.
   - Verifikasi browser: Halaman `/users`, `/calendar`, `/dashboard`, dan `/accounts` terverifikasi berjalan pada viewport desktop dan smartphone (`390×844` tanpa overflow horizontal, kartu mobile aktif, dan popover kalender pas di layar).
 - **Belum diuji / blocker:**

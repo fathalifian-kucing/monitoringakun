@@ -65,8 +65,18 @@ export function SettingsView({
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#71717A]">Email</p>
-            <p className="font-medium">{email}</p>
+            <p className="text-xs text-[#71717A]">
+              {currentProfile.username || email.endsWith("@ngampus.internal")
+                ? "Username"
+                : "Email"}
+            </p>
+            <p className="font-medium">
+              {currentProfile.username
+                ? currentProfile.username
+                : email.endsWith("@ngampus.internal")
+                  ? email.replace("@ngampus.internal", "")
+                  : email}
+            </p>
           </div>
           <div>
             <p className="text-xs text-[#71717A]">Role & Zona Waktu</p>
@@ -198,7 +208,12 @@ function MemberRow({
   return (
     <tr>
       <td className="px-4 py-2.5 font-medium text-[#18181B]">
-        {member.full_name}
+        <div>{member.full_name}</div>
+        {member.username && (
+          <div className="text-xs font-normal text-[#71717A]">
+            @{member.username}
+          </div>
+        )}
       </td>
       <td className="px-4 py-2.5">
         <Select

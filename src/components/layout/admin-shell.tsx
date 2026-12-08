@@ -210,10 +210,12 @@ export function AdminShell({
                   {profile.full_name}
                 </p>
                 <p
-                  className="truncate text-[11px] text-[#71717A] capitalize"
-                  title={email}
+                  className="truncate text-[11px] text-[#71717A]"
+                  title={profile.username ? `@${profile.username}` : email}
                 >
-                  {profile.role}
+                  {profile.username
+                    ? `@${profile.username} • ${profile.role}`
+                    : profile.role}
                 </p>
               </div>
             )}

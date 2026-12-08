@@ -140,12 +140,24 @@ export const archiveLogSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  identifier: z
+  username: z
     .string()
     .trim()
-    .min(2, "Username atau email minimal 2 karakter.")
-    .max(255, "Username atau email terlalu panjang."),
+    .min(2, "Username minimal 2 karakter.")
+    .max(64, "Username maksimal 64 karakter.")
+    .regex(
+      /^[a-zA-Z0-9._-]+$/,
+      "Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung."
+    ),
   password: z
     .string()
-    .min(6, "Password minimal 6 karakter sesuai ketentuan Supabase Auth."),
+    .min(1, "Password wajib diisi.")
+    .max(128, "Password terlalu panjang."),
 });
+
+export type LoginFormValues = z.infer<typeof loginSchema>;
+
+export function resolveInternalAuthEmail(username: string): string {
+  const clean = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  return `${clean}@ngampus.internal`;
+}
