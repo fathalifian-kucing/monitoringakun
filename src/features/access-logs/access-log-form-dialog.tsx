@@ -101,6 +101,7 @@ export function AccessLogFormDialog({
     handleSubmit,
     watch,
     setValue,
+    getValues,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<AccessLogFormValues>({
@@ -111,6 +112,7 @@ export function AccessLogFormDialog({
     if (!open) return;
     setServerError(null);
     setConflictMsg(null);
+    setLoadingSlots(true);
     setManualLogoutEdited(Boolean(prefill?.logoutDate));
 
     if (editingLog) {
@@ -133,8 +135,7 @@ export function AccessLogFormDialog({
     } else {
       const accId = prefill?.accountId || eligibleAccounts[0]?.id || "";
       setSelectedAccountId(accId);
-      const accSlots = accounts.find((a) => a.id === accId)?.slots ?? [];
-      const defaultSlotId = prefill?.slotId || accSlots[0]?.id || "";
+      const defaultSlotId = prefill?.slotId || "";
       const liveWib = getWibParts(new Date());
       const effectiveTodayWib = liveWib.dateStr || todayWib;
       const startDate = prefill?.loginDate || effectiveTodayWib;
@@ -181,7 +182,7 @@ export function AccessLogFormDialog({
   const logoutTime = watch("logoutTime");
   const slotId = watch("slotId");
 
-  // Muat status 5 slot secara live untuk mengunci slot yang masih terisi
+  // Muat status user secara live untuk mengunci user yang sedang terisi
   React.useEffect(() => {
     if (!open || !selectedAccountId) return;
     let cancelled = false;
@@ -198,9 +199,10 @@ export function AccessLogFormDialog({
         if (cancelled) return;
         setSlotStatuses(statuses);
 
-        // Saat tambah pengguna baru, otomatis pilih slot tersedia pertama jika slot terpilih sedang terisi
+        // Saat tambah pengguna baru, otomatis pilih user tersedia pertama jika belum ada atau sedang terisi
         if (!isEdit && statuses.length > 0) {
-          const current = statuses.find((s) => s.slotId === slotId);
+          const currentSlotId = getValues("slotId");
+          const current = statuses.find((s) => s.slotId === currentSlotId);
           const isCurrentBlocked =
             current?.isCurrentlyOccupied || current?.isOverlappingRange;
           if (!current || isCurrentBlocked) {
@@ -208,7 +210,7 @@ export function AccessLogFormDialog({
               (s) => !s.isCurrentlyOccupied && !s.isOverlappingRange
             );
             setValue("slotId", firstFree?.slotId ?? "", {
-              shouldValidate: true,
+              shouldValidate: Boolean(currentSlotId),
             });
           }
         }
@@ -229,7 +231,7 @@ export function AccessLogFormDialog({
     logoutTime,
     editingLog?.id,
     isEdit,
-    slotId,
+    getValues,
     setValue,
   ]);
 
@@ -263,10 +265,11 @@ export function AccessLogFormDialog({
     applyPackageAutoEnd,
   ]);
 
-  // Live conflict preview
+  // Live conflict preview (dengan cancellation agar hasil cek slot lama tidak berkedip)
   React.useEffect(() => {
     if (
       !open ||
+      loadingSlots ||
       !slotId ||
       !loginDate ||
       !loginTime ||
@@ -276,6 +279,7 @@ export function AccessLogFormDialog({
       setConflictMsg(null);
       return;
     }
+    let cancelled = false;
     const timer = window.setTimeout(async () => {
       const res = await checkSlotConflictPreview({
         slotId,
@@ -285,11 +289,17 @@ export function AccessLogFormDialog({
         logoutTime,
         excludeLogId: editingLog?.id,
       });
-      setConflictMsg(res.conflict ? (res.message ?? "Bentrok jadwal") : null);
+      if (!cancelled) {
+        setConflictMsg(res.conflict ? (res.message ?? "Bentrok jadwal") : null);
+      }
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [
     open,
+    loadingSlots,
     slotId,
     loginDate,
     loginTime,
@@ -391,10 +401,9 @@ export function AccessLogFormDialog({
               onChange={(e) => {
                 const nextId = e.target.value;
                 setSelectedAccountId(nextId);
-                const firstSlot = accounts.find((a) => a.id === nextId)?.slots[0];
-                if (firstSlot) {
-                  setValue("slotId", firstSlot.id, { shouldValidate: true });
-                }
+                setConflictMsg(null);
+                setLoadingSlots(true);
+                setValue("slotId", "", { shouldValidate: false });
               }}
             >
               {eligibleAccounts.map((acc) => (
