@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getAuthContext, getVerifiedUser } from "@/lib/auth/session";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { formatWibDateTime } from "@/lib/time/wib";
+import { getWhatsappGatewayStatus } from "@/lib/notifications/whatsapp-gateway";
+import { dispatchExpiredWhatsappNotifications } from "@/features/notifications/wa-dispatcher";
 import type { AppNotification, NotificationType } from "@/types/domain";
 
 /**
@@ -43,7 +45,7 @@ export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
   const { data: logs } = await supabase
     .from("access_logs")
     .select(
-      "id, customer_name, login_at, logout_at, slot:account_slots(slot_number, account:accounts(name))"
+      "*, slot:account_slots(slot_number, account:accounts(name))"
     )
     .is("deleted_at", null)
     .lte("login_at", now.toISOString())
@@ -75,9 +77,15 @@ export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
 
       let type: NotificationType | null = null;
       let title = "";
+      const isManualLogout = Boolean(
+        (row as { manual_logout_at?: string | null }).manual_logout_at ||
+          (typeof row.notes === "string" && row.notes.includes("[Logout Manual:"))
+      );
       if (diffHours <= 0) {
-        type = "expired";
-        title = "Masa akses jadwal berakhir";
+        if (!isManualLogout) {
+          type = "expired";
+          title = "Masa akses jadwal berakhir";
+        }
       } else if (diffHours <= 1) {
         type = "1h";
         title = "Jadwal berakhir dalam 1 jam";
@@ -109,6 +117,17 @@ export async function syncAndFetchNotifications(): Promise<AppNotification[]> {
             "user_id,access_log_id,scheduled_logout_at,notification_type",
           ignoreDuplicates: true,
         });
+    }
+  }
+
+  if (getWhatsappGatewayStatus().configured) {
+    try {
+      await dispatchExpiredWhatsappNotifications({
+        supabase,
+        useAdminWrite: false,
+      });
+    } catch {
+      // Non-fatal: notifikasi in-app tetap berjalan
     }
   }
 

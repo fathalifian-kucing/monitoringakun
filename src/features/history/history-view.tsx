@@ -7,6 +7,7 @@ import { AccessStatusBadge } from "@/components/shared/status-badge";
 import {
   computeAccessStatus,
   computeDurationHours,
+  extractManualLogoutMeta,
   formatWibDateTime,
 } from "@/lib/time/wib";
 import type { AccessLogWithRelation } from "@/types/domain";
@@ -107,43 +108,62 @@ export function HistoryView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E4E7]">
-                {rows.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#FFF7ED]/40">
-                    <td className="px-4 py-3 font-semibold text-[#18181B]">
-                      {log.customer_name}
-                      <p className="text-xs font-normal text-slate-500">
-                        {log.location}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {log.account_name} (User {log.slot_number})
-                    </td>
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">
-                      {formatWibDateTime(log.login_at)}
-                    </td>
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">
-                      {formatWibDateTime(log.logout_at)}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {computeDurationHours(log.login_at, log.logout_at)} jam
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {tab === "archived" ? (
-                        <span className="rounded bg-[#E5E7EB] px-2 py-0.5 text-slate-700">
-                          {log.deletion_reason || "Diarsipkan"}
-                        </span>
-                      ) : (
-                        <AccessStatusBadge
-                          status={computeAccessStatus(
-                            now,
-                            log.login_at,
-                            log.logout_at
-                          )}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((log) => {
+                  const manualMeta = extractManualLogoutMeta(log);
+                  return (
+                    <tr key={log.id} className="hover:bg-[#FFF7ED]/40">
+                      <td className="px-4 py-3 font-semibold text-[#18181B]">
+                        {log.customer_name}
+                        <p className="text-xs font-normal text-slate-500">
+                          {log.location}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {log.account_name} (User {log.slot_number})
+                      </td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">
+                        {formatWibDateTime(log.login_at)}
+                      </td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">
+                        <p>{formatWibDateTime(log.logout_at)}</p>
+                        {manualMeta.originalLogoutLabel && (
+                          <p className="text-[10px] text-[#71717A]">
+                            Awal: {manualMeta.originalLogoutLabel}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {computeDurationHours(log.login_at, log.logout_at)} jam
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {tab === "archived" ? (
+                          <span className="rounded bg-[#E5E7EB] px-2 py-0.5 text-slate-700">
+                            {log.deletion_reason || "Diarsipkan"}
+                          </span>
+                        ) : (
+                          <div className="space-y-1">
+                            <AccessStatusBadge
+                              status={computeAccessStatus(
+                                now,
+                                log.login_at,
+                                log.logout_at,
+                                {
+                                  manualLogoutAt: log.manual_logout_at,
+                                  notes: log.notes,
+                                }
+                              )}
+                            />
+                            {manualMeta.isManualLogout && (
+                              <p className="text-[11px] text-[#991B1B]">
+                                {manualMeta.reason || "Pelanggaran S&K"}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

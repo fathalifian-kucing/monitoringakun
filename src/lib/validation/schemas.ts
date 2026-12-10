@@ -139,6 +139,15 @@ export const archiveLogSchema = z.object({
   confirmActiveOverride: z.boolean().optional().default(false),
 });
 
+export const manualLogoutSchema = z.object({
+  logId: z.string().uuid("ID log tidak valid."),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Alasan logout manual minimal 3 karakter.")
+    .max(500, "Alasan logout manual maksimal 500 karakter."),
+});
+
 export const loginSchema = z.object({
   username: z
     .string()

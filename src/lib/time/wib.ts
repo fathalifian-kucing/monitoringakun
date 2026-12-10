@@ -1,4 +1,5 @@
 import type {
+  AccessLog,
   AccessStatus,
   Account,
   AccountAdminStatus,
@@ -242,17 +243,71 @@ export function getWibWeekBlocks(year: number, month: number): WeekBlock[] {
 export function computeAccessStatus(
   now: Date,
   loginAt: Date | string,
-  logoutAt: Date | string
+  logoutAt: Date | string,
+  options?: {
+    manualLogoutAt?: string | null;
+    notes?: string | null;
+  }
 ): AccessStatus {
   const start = typeof loginAt === "string" ? new Date(loginAt) : loginAt;
   const end = typeof logoutAt === "string" ? new Date(logoutAt) : logoutAt;
   const nowMs = now.getTime();
   if (nowMs < start.getTime()) return "TERJADWAL";
-  if (nowMs >= end.getTime()) return "MASA_AKSES_HABIS";
+  if (nowMs >= end.getTime()) {
+    if (
+      options?.manualLogoutAt ||
+      (options?.notes && options.notes.includes("[Logout Manual:"))
+    ) {
+      return "LOGOUT_MANUAL";
+    }
+    return "MASA_AKSES_HABIS";
+  }
   const todayWib = getWibParts(now).dateStr;
   const endWib = getWibParts(end).dateStr;
   if (endWib === todayWib) return "LOGOUT_HARI_INI";
   return "AKTIF";
+}
+
+/**
+ * Ekstrak metadata logout manual baik dari kolom terstruktur maupun fallback catatan.
+ */
+export function extractManualLogoutMeta(
+  log: Pick<
+    AccessLog,
+    "manual_logout_at" | "manual_logout_reason" | "original_logout_at" | "notes"
+  >
+): {
+  isManualLogout: boolean;
+  reason: string | null;
+  originalLogoutLabel: string | null;
+} {
+  if (log.manual_logout_at) {
+    return {
+      isManualLogout: true,
+      reason: log.manual_logout_reason ?? null,
+      originalLogoutLabel: log.original_logout_at
+        ? formatWibDateTime(log.original_logout_at)
+        : null,
+    };
+  }
+
+  const notes = log.notes ?? "";
+  const match = /\[Logout Manual:\s*([^|\]]+?)(?:\s*\|\s*Jadwal awal:\s*([^\]]+))?\]/.exec(
+    notes
+  );
+  if (match) {
+    return {
+      isManualLogout: true,
+      reason: match[1]?.trim() || null,
+      originalLogoutLabel: match[2]?.trim() || null,
+    };
+  }
+
+  return {
+    isManualLogout: false,
+    reason: null,
+    originalLogoutLabel: null,
+  };
 }
 
 /**

@@ -1,12 +1,20 @@
 "use client";
 
 import * as React from "react";
-import { ShieldCheck } from "lucide-react";
+import { BellRing, CheckCircle2, Send, ShieldCheck, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select } from "@/components/ui/input";
+import { Input, Label, Select } from "@/components/ui/input";
 import { useToast } from "@/components/shared/toast";
-import { updateMemberAction } from "@/features/settings/actions";
+import {
+  sendTestWaAction,
+  triggerCheckExpiredWaAction,
+  updateMemberAction,
+  updateWaSettingsAction,
+} from "@/features/settings/actions";
+import type { WaSettingsSnapshot } from "@/features/notifications/wa-dispatcher";
+import type { WhatsappGatewayStatus } from "@/lib/notifications/whatsapp-gateway";
+import type { WaDispatchLogRow } from "@/app/(admin)/settings/page";
 import { formatWibDateTime } from "@/lib/time/wib";
 import type { AuditLog, Profile, UserRole } from "@/types/domain";
 
@@ -15,15 +23,85 @@ export function SettingsView({
   email,
   members,
   auditLogs,
+  waSettings,
+  waGatewayStatus,
+  waDispatchLogs,
 }: {
   currentProfile: Profile;
   email: string;
   members: Profile[];
   auditLogs: AuditLog[];
+  waSettings: WaSettingsSnapshot;
+  waGatewayStatus: WhatsappGatewayStatus;
+  waDispatchLogs: WaDispatchLogRow[];
 }) {
   const { showToast } = useToast();
   const [savingId, setSavingId] = React.useState<string | null>(null);
+  const [waEnabled, setWaEnabled] = React.useState(waSettings.waEnabled);
+  const [waTargetNumber, setWaTargetNumber] = React.useState(
+    waSettings.waTargetNumber
+  );
+  const [savingWa, setSavingWa] = React.useState(false);
+  const [testingWa, setTestingWa] = React.useState(false);
+  const [checkingExpiredWa, setCheckingExpiredWa] = React.useState(false);
   const isOwner = currentProfile.role === "owner";
+
+  async function handleSaveWaSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingWa(true);
+    const res = await updateWaSettingsAction({ waEnabled, waTargetNumber });
+    setSavingWa(false);
+    if (!res.ok) {
+      showToast("error", res.message);
+      return;
+    }
+    setWaTargetNumber(res.data.wa_target_number);
+    showToast("success", "Pengaturan notifikasi WhatsApp disimpan.");
+  }
+
+  async function handleTestWa() {
+    setTestingWa(true);
+    const res = await sendTestWaAction({ targetNumber: waTargetNumber });
+    setTestingWa(false);
+    if (!res.ok) {
+      showToast("error", res.message);
+      return;
+    }
+    showToast(
+      "success",
+      `Pesan tes terkirim via ${res.data.provider} ke ${waTargetNumber}.`
+    );
+  }
+
+  async function handleCheckExpiredWa() {
+    setCheckingExpiredWa(true);
+    const res = await triggerCheckExpiredWaAction();
+    setCheckingExpiredWa(false);
+    if (!res.ok) {
+      showToast("error", res.message);
+      return;
+    }
+    const d = res.data;
+    if (d.error) {
+      showToast("error", d.error);
+      return;
+    }
+    if (d.skippedReason) {
+      showToast(
+        "error",
+        `${d.skippedReason} (${d.pendingCount} jadwal habis menunggu notifikasi)`
+      );
+      return;
+    }
+    if (d.pendingCount === 0) {
+      showToast("success", "Tidak ada jadwal habis baru yang perlu dikirim.");
+      return;
+    }
+    showToast(
+      "success",
+      `Berhasil mengirim notifikasi untuk ${d.sentCount} jadwal habis ke ${d.targetNumber}.`
+    );
+  }
 
   async function handleMemberUpdate(
     targetUserId: string,
@@ -84,6 +162,154 @@ export function SettingsView({
               {currentProfile.role} • Asia/Jakarta (WIB)
             </p>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 text-[#F9531E]" />
+            <CardTitle>Notifikasi WhatsApp (Jadwal Logout Habis)</CardTitle>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              waGatewayStatus.configured
+                ? "bg-[#DCFCE7] text-[#166534]"
+                : "bg-[#FEF3C7] text-[#92400E]"
+            }`}
+          >
+            {waGatewayStatus.configured ? (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Gateway Aktif ({waGatewayStatus.provider})
+              </>
+            ) : (
+              <>
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Gateway Belum Terhubung
+              </>
+            )}
+          </span>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          <form
+            onSubmit={handleSaveWaSettings}
+            className="grid grid-cols-1 gap-4 sm:grid-cols-3 items-end"
+          >
+            <div>
+              <Label htmlFor="wa-target-number">Nomor WhatsApp Tujuan</Label>
+              <Input
+                id="wa-target-number"
+                value={waTargetNumber}
+                onChange={(e) => setWaTargetNumber(e.target.value)}
+                placeholder="081389198792"
+                disabled={!isOwner}
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="wa-enabled-select">Status Pengiriman</Label>
+              <Select
+                id="wa-enabled-select"
+                value={waEnabled ? "enabled" : "disabled"}
+                onChange={(e) => setWaEnabled(e.target.value === "enabled")}
+                disabled={!isOwner}
+              >
+                <option value="enabled">Aktif (Otomatis)</option>
+                <option value="disabled">Nonaktif</option>
+              </Select>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {isOwner && (
+                <Button
+                  type="submit"
+                  disabled={savingWa || !waSettings.migrationReady}
+                >
+                  {savingWa ? "Menyimpan..." : "Simpan Target"}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={testingWa || !waGatewayStatus.configured}
+                onClick={handleTestWa}
+              >
+                <Send className="h-3.5 w-3.5" />
+                {testingWa ? "Mengirim..." : "Tes Kirim WA"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={checkingExpiredWa}
+                onClick={handleCheckExpiredWa}
+              >
+                {checkingExpiredWa ? "Mengecek..." : "Cek Jadwal Habis"}
+              </Button>
+            </div>
+          </form>
+
+          {(!waGatewayStatus.configured ||
+            !waSettings.migrationReady ||
+            !waGatewayStatus.hasServiceRoleKey ||
+            !waGatewayStatus.hasCronSecret) && (
+            <div className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-xs text-[#9A3412] space-y-1.5">
+              <p className="font-semibold">
+                Checklist Aktivasi Notifikasi WhatsApp Otomatis 24/7:
+              </p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>
+                  <strong>Migrasi Database (0006):</strong>{" "}
+                  {waSettings.migrationReady
+                    ? "Sudah aktif"
+                    : "Belum dijalankan — jalankan file supabase/migrations/0006_whatsapp_notifications.sql di SQL Editor Supabase."}
+                </li>
+                <li>
+                  <strong>WA Gateway Token:</strong>{" "}
+                  {waGatewayStatus.configured
+                    ? `Terpasang (${waGatewayStatus.provider})`
+                    : "Belum terpasang — isi WHATSAPP_API_TOKEN (Fonnte/Wablas) atau WHATSAPP_WEBHOOK_URL di environment server."}
+                </li>
+                <li>
+                  <strong>Background Cron (saat dashboard tidak dibuka):</strong>{" "}
+                  {waGatewayStatus.hasServiceRoleKey &&
+                  waGatewayStatus.hasCronSecret
+                    ? "Siap — arahkan cron (mis. cron-job.org tiap 5 menit) ke /api/cron/wa-expired dengan header Authorization: Bearer <CRON_SECRET>."
+                    : "Tambahkan SUPABASE_SERVICE_ROLE_KEY dan CRON_SECRET di environment server, lalu panggil /api/cron/wa-expired secara berkala."}
+                </li>
+              </ul>
+            </div>
+          )}
+
+          {waDispatchLogs.length > 0 && (
+            <div className="rounded-xl border border-[#E4E4E7] overflow-hidden">
+              <div className="bg-[#FFF7ED] px-3.5 py-2 text-xs font-semibold text-[#9A3412]">
+                Riwayat Pengiriman WA Terbaru
+              </div>
+              <div className="divide-y divide-[#E4E4E7] text-xs">
+                {waDispatchLogs.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2"
+                  >
+                    <span>
+                      {formatWibDateTime(item.sent_at)} →{" "}
+                      <strong>{item.target_number}</strong> ({item.provider})
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-semibold ${
+                        item.status === "sent"
+                          ? "bg-[#DCFCE7] text-[#166534]"
+                          : "bg-[#FEE2E2] text-[#991B1B]"
+                      }`}
+                    >
+                      {item.status === "sent" ? "Terkirim" : "Gagal"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

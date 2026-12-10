@@ -6,6 +6,7 @@ import {
   Archive,
   Edit2,
   ExternalLink,
+  LogOut,
   Plus,
   Search,
 } from "lucide-react";
@@ -18,10 +19,12 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { useToast } from "@/components/shared/toast";
 import type { AccountWithSlots } from "@/features/accounts/actions";
 import { AccessLogFormDialog } from "@/features/access-logs/access-log-form-dialog";
+import { ManualLogoutDialog } from "@/features/access-logs/manual-logout-dialog";
 import { archiveAccessLogAction } from "@/features/access-logs/actions";
 import {
   computeAccessStatus,
   computeDurationHours,
+  extractManualLogoutMeta,
   formatWibDateTime,
 } from "@/lib/time/wib";
 import { formatWaLink } from "@/lib/validation/whatsapp";
@@ -37,6 +40,9 @@ const PKG_LABELS: Record<string, string> = {
 export function AccessLogsView({
   logs,
   total,
+  activeCount,
+  expiredCount,
+  activeView,
   accounts,
   todayWib,
   nowIso,
@@ -49,6 +55,9 @@ export function AccessLogsView({
 }: {
   logs: AccessLogWithRelation[];
   total: number;
+  activeCount: number;
+  expiredCount: number;
+  activeView: "active" | "expired";
   accounts: AccountWithSlots[];
   todayWib: string;
   nowIso: string;
@@ -64,10 +73,38 @@ export function AccessLogsView({
   const { showToast } = useToast();
   const [isPending, startTransition] = React.useTransition();
   const now = React.useMemo(() => new Date(nowIso), [nowIso]);
+  const refreshedForSnapshotRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    if (activeView !== "active" || logs.length === 0) return;
+
+    const offsetMs = new Date(nowIso).getTime() - Date.now();
+    const checkExpiredAndRefresh = () => {
+      if (refreshedForSnapshotRef.current === nowIso) return;
+      const estimatedNowMs = Date.now() + offsetMs;
+      const hasNewlyExpired = logs.some(
+        (l) => new Date(l.logout_at).getTime() <= estimatedNowMs
+      );
+      if (hasNewlyExpired) {
+        refreshedForSnapshotRef.current = nowIso;
+        router.refresh();
+      }
+    };
+
+    const timer = window.setInterval(checkExpiredAndRefresh, 15000);
+    window.addEventListener("focus", checkExpiredAndRefresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", checkExpiredAndRefresh);
+    };
+  }, [activeView, logs, nowIso, router]);
 
   const [search, setSearch] = React.useState(initialSearch);
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingLog, setEditingLog] =
+    React.useState<AccessLogWithRelation | null>(null);
+
+  const [manualLogoutTarget, setManualLogoutTarget] =
     React.useState<AccessLogWithRelation | null>(null);
 
   const [archiveTarget, setArchiveTarget] =
@@ -79,7 +116,7 @@ export function AccessLogsView({
   function updateQuery(updates: Record<string, string>) {
     const next = new URLSearchParams(searchParams.toString());
     for (const [k, v] of Object.entries(updates)) {
-      if (!v || v === "ALL") {
+      if (!v || v === "ALL" || (k === "view" && v === "active")) {
         next.delete(k);
       } else {
         next.set(k, v);
@@ -124,7 +161,9 @@ export function AccessLogsView({
     [accounts]
   );
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safeTotal = Number.isFinite(total) ? total : logs.length;
+  const safePageSize = pageSize > 0 ? pageSize : 25;
+  const totalPages = Math.max(1, Math.ceil(safeTotal / safePageSize));
 
   return (
     <div className="space-y-5">
@@ -135,18 +174,46 @@ export function AccessLogsView({
           </h1>
           <p className="text-sm text-[#71717A]">
             Catatan jadwal akses pengguna per user akun (semua waktu dalam WIB).
+            Log yang melewati waktu logout otomatis berpindah ke halaman Masa
+            Akses Habis.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setEditingLog(null);
-            setFormOpen(true);
-          }}
-          disabled={accounts.length === 0}
-        >
-          <Plus className="h-4 w-4" />
-          <span>Tambah Pengguna</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-[#E4E4E7] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => updateQuery({ view: "active", page: "1" })}
+              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                activeView === "active"
+                  ? "bg-[#F9531E] text-white"
+                  : "text-[#52525B] hover:text-[#EA580C]"
+              }`}
+            >
+              Aktif ({activeCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => updateQuery({ view: "expired", page: "1" })}
+              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                activeView === "expired"
+                  ? "bg-[#F9531E] text-white"
+                  : "text-[#52525B] hover:text-[#EA580C]"
+              }`}
+            >
+              Masa Akses Habis ({expiredCount})
+            </button>
+          </div>
+          <Button
+            onClick={() => {
+              setEditingLog(null);
+              setFormOpen(true);
+            }}
+            disabled={accounts.length === 0}
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tambah Pengguna</span>
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -217,10 +284,18 @@ export function AccessLogsView({
 
       {logs.length === 0 ? (
         <EmptyState
-          title="Belum ada log pengguna"
-          description="Tambahkan jadwal akses baru atau sesuaikan filter pencarian."
+          title={
+            activeView === "expired"
+              ? "Belum ada log yang masa aksesnya habis"
+              : "Belum ada log pengguna aktif"
+          }
+          description={
+            activeView === "expired"
+              ? "Log yang sudah melewati waktu logout atau di-logout manual akan otomatis berpindah ke halaman ini."
+              : "Log berstatus Aktif, Logout Hari Ini, atau Terjadwal tampil di sini. Tambahkan jadwal akses baru atau sesuaikan filter pencarian."
+          }
           action={
-            accounts.length > 0 ? (
+            activeView === "active" && accounts.length > 0 ? (
               <Button
                 onClick={() => {
                   setEditingLog(null);
@@ -245,8 +320,13 @@ export function AccessLogsView({
               const status = computeAccessStatus(
                 now,
                 log.login_at,
-                log.logout_at
+                log.logout_at,
+                { manualLogoutAt: log.manual_logout_at, notes: log.notes }
               );
+              const isRunning =
+                new Date(log.login_at).getTime() <= now.getTime() &&
+                now.getTime() < new Date(log.logout_at).getTime();
+              const manualMeta = extractManualLogoutMeta(log);
               const hours = computeDurationHours(log.login_at, log.logout_at);
               return (
                 <div key={log.id} className="p-4 space-y-2.5">
@@ -262,6 +342,17 @@ export function AccessLogsView({
                     </div>
                     <AccessStatusBadge status={status} />
                   </div>
+
+                  {manualMeta.isManualLogout && (
+                    <div className="rounded-lg border border-[#FCA5A5] bg-[#FEE2E2]/70 px-2.5 py-1.5 text-[11px] text-[#991B1B]">
+                      <p className="font-semibold">
+                        Alasan: {manualMeta.reason || "Pelanggaran S&K"}
+                      </p>
+                      {manualMeta.originalLogoutLabel && (
+                        <p>Jadwal awal: {manualMeta.originalLogoutLabel}</p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <a
@@ -290,7 +381,18 @@ export function AccessLogsView({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {isRunning && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="flex-1 border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                        onClick={() => setManualLogoutTarget(log)}
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Logout Manual
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="outline"
@@ -361,8 +463,13 @@ export function AccessLogsView({
                   const status = computeAccessStatus(
                     now,
                     log.login_at,
-                    log.logout_at
+                    log.logout_at,
+                    { manualLogoutAt: log.manual_logout_at, notes: log.notes }
                   );
+                  const isRunning =
+                    new Date(log.login_at).getTime() <= now.getTime() &&
+                    now.getTime() < new Date(log.logout_at).getTime();
+                  const manualMeta = extractManualLogoutMeta(log);
                   const hours = computeDurationHours(
                     log.login_at,
                     log.logout_at
@@ -373,7 +480,15 @@ export function AccessLogsView({
                         <p className="font-semibold text-[#18181B]">
                           {log.customer_name}
                         </p>
-                        {log.notes && (
+                        {manualMeta.isManualLogout && (
+                          <p
+                            className="max-w-[200px] truncate text-[11px] font-medium text-[#B91C1C]"
+                            title={manualMeta.reason ?? "Pelanggaran S&K"}
+                          >
+                            {manualMeta.reason || "Pelanggaran S&K"}
+                          </p>
+                        )}
+                        {!manualMeta.isManualLogout && log.notes && (
                           <p
                             className="max-w-[180px] truncate text-xs text-[#71717A]"
                             title={log.notes}
@@ -414,7 +529,12 @@ export function AccessLogsView({
                         {formatWibDateTime(log.login_at)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs">
-                        {formatWibDateTime(log.logout_at)}
+                        <p>{formatWibDateTime(log.logout_at)}</p>
+                        {manualMeta.originalLogoutLabel && (
+                          <p className="text-[10px] text-[#71717A]">
+                            Awal: {manualMeta.originalLogoutLabel}
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs font-medium">
                         {hours} jam
@@ -424,6 +544,18 @@ export function AccessLogsView({
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {isRunning && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              title="Logout Manual (Pelanggaran S&K)"
+                              className="border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                              onClick={() => setManualLogoutTarget(log)}
+                            >
+                              <LogOut className="h-3.5 w-3.5" />
+                              Logout
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
@@ -506,6 +638,11 @@ export function AccessLogsView({
         accounts={accounts}
         editingLog={editingLog}
         todayWib={todayWib}
+      />
+
+      <ManualLogoutDialog
+        target={manualLogoutTarget}
+        onClose={() => setManualLogoutTarget(null)}
       />
 
       <Dialog

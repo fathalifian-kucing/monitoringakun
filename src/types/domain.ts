@@ -15,7 +15,8 @@ export type AccessStatus =
   | "TERJADWAL"
   | "AKTIF"
   | "LOGOUT_HARI_INI"
-  | "MASA_AKSES_HABIS";
+  | "MASA_AKSES_HABIS"
+  | "LOGOUT_MANUAL";
 
 export type NotificationType = "24h" | "6h" | "1h" | "expired";
 
@@ -69,6 +70,10 @@ export interface AccessLog {
   deleted_at: string | null;
   deleted_by: string | null;
   deletion_reason: string | null;
+  manual_logout_at?: string | null;
+  manual_logout_by?: string | null;
+  manual_logout_reason?: string | null;
+  original_logout_at?: string | null;
 }
 
 export interface AccessLogWithRelation extends AccessLog {

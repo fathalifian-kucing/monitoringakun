@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, LogOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AccessStatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ManualLogoutDialog } from "@/features/access-logs/manual-logout-dialog";
 import {
   computeAccessStatus,
   formatCountdownMs,
@@ -31,6 +33,8 @@ export function LogoutScheduleView({
 }) {
   const [bucket, setBucket] = React.useState<FilterBucket>("ACTIVE_ALL");
   const [includeScheduled, setIncludeScheduled] = React.useState(false);
+  const [manualLogoutTarget, setManualLogoutTarget] =
+    React.useState<AccessLogWithRelation | null>(null);
 
   const [now, setNow] = React.useState(() => new Date(serverNowIso));
 
@@ -137,6 +141,9 @@ export function LogoutScheduleView({
           <div className="divide-y divide-[#E4E4E7] md:hidden">
             {filtered.map((log) => {
               const diffMs = new Date(log.logout_at).getTime() - now.getTime();
+              const isRunning =
+                new Date(log.login_at).getTime() <= now.getTime() &&
+                diffMs > 0;
               return (
                 <div key={log.id} className="p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
@@ -152,7 +159,8 @@ export function LogoutScheduleView({
                       status={computeAccessStatus(
                         now,
                         log.login_at,
-                        log.logout_at
+                        log.logout_at,
+                        { manualLogoutAt: log.manual_logout_at, notes: log.notes }
                       )}
                     />
                   </div>
@@ -172,15 +180,28 @@ export function LogoutScheduleView({
                       </p>
                     </div>
                   </div>
-                  <a
-                    href={formatWaLink(log.whatsapp_number)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] hover:underline"
-                  >
-                    WhatsApp: {log.whatsapp_number}{" "}
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
+                  <div className="flex items-center justify-between gap-2">
+                    <a
+                      href={formatWaLink(log.whatsapp_number)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] hover:underline"
+                    >
+                      WhatsApp: {log.whatsapp_number}{" "}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                    {isRunning && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                        onClick={() => setManualLogoutTarget(log)}
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Logout Manual
+                      </Button>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -209,12 +230,18 @@ export function LogoutScheduleView({
                   <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold">
                     Status Jadwal
                   </th>
+                  <th className="border-b border-[#E4E4E7] px-4 py-3 font-semibold text-right">
+                    Aksi
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E4E7]">
                 {filtered.map((log) => {
                   const diffMs =
                     new Date(log.logout_at).getTime() - now.getTime();
+                  const isRunning =
+                    new Date(log.login_at).getTime() <= now.getTime() &&
+                    diffMs > 0;
                   return (
                     <tr key={log.id} className="hover:bg-[#FFF7ED]/40">
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -250,9 +277,26 @@ export function LogoutScheduleView({
                           status={computeAccessStatus(
                             now,
                             log.login_at,
-                            log.logout_at
+                            log.logout_at,
+                            { manualLogoutAt: log.manual_logout_at, notes: log.notes }
                           )}
                         />
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {isRunning ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            title="Logout Manual (Pelanggaran S&K)"
+                            className="border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                            onClick={() => setManualLogoutTarget(log)}
+                          >
+                            <LogOut className="h-3.5 w-3.5" />
+                            Logout Manual
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-[#A1A1AA]">—</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -262,6 +306,11 @@ export function LogoutScheduleView({
           </div>
         </Card>
       )}
+
+      <ManualLogoutDialog
+        target={manualLogoutTarget}
+        onClose={() => setManualLogoutTarget(null)}
+      />
     </div>
   );
 }

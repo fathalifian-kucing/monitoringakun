@@ -3,12 +3,14 @@ import {
   calculatePackageLogoutUtc,
   computeAccessStatus,
   evaluateAccountStatus,
+  extractManualLogoutMeta,
   formatWibDateTime,
   getAccountExpirationExclusiveUtc,
   getWibWeekBlocks,
   intervalsOverlap,
   parseWibToUtc,
 } from "@/lib/time/wib";
+import { manualLogoutSchema } from "@/lib/validation/schemas";
 
 describe("Aturan Waktu WIB & Paket (T01–T04, T11–T16)", () => {
   it("T01: Paket Harian mulai 8 Des 2026 10:30 WIB berakhir 9 Des 2026 10:30 WIB", () => {
@@ -96,5 +98,86 @@ describe("Aturan Waktu WIB & Paket (T01–T04, T11–T16)", () => {
     expect(onHoldAcc.effectiveStatus).toBe("On Hold");
     expect(onHoldAcc.isExpiredByDate).toBe(true);
     expect(onHoldAcc.isEligibleForNewLog).toBe(false);
+  });
+
+  it("Logout manual: status LOGOUT_MANUAL, ekstraksi metadata, dan validasi alasan", () => {
+    const start = parseWibToUtc("2026-12-08", "10:00");
+    const actualLogout = parseWibToUtc("2026-12-08", "14:00");
+    const afterLogout = parseWibToUtc("2026-12-08", "14:01");
+
+    expect(
+      computeAccessStatus(afterLogout, start, actualLogout, {
+        manualLogoutAt: actualLogout.toISOString(),
+      })
+    ).toBe("LOGOUT_MANUAL");
+
+    expect(
+      computeAccessStatus(afterLogout, start, actualLogout, {
+        notes: "[Logout Manual: Melanggar S&K | Jadwal awal: 09 Des 2026, 10:00 WIB]",
+      })
+    ).toBe("LOGOUT_MANUAL");
+
+    expect(computeAccessStatus(afterLogout, start, actualLogout)).toBe(
+      "MASA_AKSES_HABIS"
+    );
+
+    const structured = extractManualLogoutMeta({
+      manual_logout_at: actualLogout.toISOString(),
+      manual_logout_reason: "Melanggar S&K",
+      original_logout_at: parseWibToUtc("2026-12-09", "10:00").toISOString(),
+      notes: null,
+    });
+    expect(structured).toEqual({
+      isManualLogout: true,
+      reason: "Melanggar S&K",
+      originalLogoutLabel: "09 Des 2026, 10:00 WIB",
+    });
+
+    const fallback = extractManualLogoutMeta({
+      notes:
+        "Catatan awal\n[Logout Manual: Login 2 perangkat | Jadwal awal: 10 Des 2026, 21:10 WIB]",
+    });
+    expect(fallback).toEqual({
+      isManualLogout: true,
+      reason: "Login 2 perangkat",
+      originalLogoutLabel: "10 Des 2026, 21:10 WIB",
+    });
+
+    expect(
+      manualLogoutSchema.safeParse({
+        logId: "550e8400-e29b-41d4-a716-446655440000",
+        reason: "ab",
+      }).success
+    ).toBe(false);
+
+    expect(
+      manualLogoutSchema.safeParse({
+        logId: "550e8400-e29b-41d4-a716-446655440000",
+        reason: "Melanggar Syarat & Ketentuan",
+      }).success
+    ).toBe(true);
+  });
+
+  it("Pemisahan status Aktif + Logout Hari Ini vs Masa Akses Habis setelah lewat waktu logout", () => {
+    const loginAt = parseWibToUtc("2026-12-09", "20:12");
+    const logoutAt = parseWibToUtc("2026-12-10", "20:12");
+
+    const beforeMidnight = parseWibToUtc("2026-12-09", "21:00");
+    expect(computeAccessStatus(beforeMidnight, loginAt, logoutAt)).toBe("AKTIF");
+
+    const sameDayBeforeLogout = parseWibToUtc("2026-12-10", "10:43");
+    expect(computeAccessStatus(sameDayBeforeLogout, loginAt, logoutAt)).toBe(
+      "LOGOUT_HARI_INI"
+    );
+
+    const exactLogout = parseWibToUtc("2026-12-10", "20:12");
+    expect(computeAccessStatus(exactLogout, loginAt, logoutAt)).toBe(
+      "MASA_AKSES_HABIS"
+    );
+
+    const afterLogout = parseWibToUtc("2026-12-10", "20:13");
+    expect(computeAccessStatus(afterLogout, loginAt, logoutAt)).toBe(
+      "MASA_AKSES_HABIS"
+    );
   });
 });

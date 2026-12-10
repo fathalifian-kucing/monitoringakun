@@ -6,6 +6,10 @@ import {
 } from "@/features/reports/aggregation";
 import { getWibMonthDays, parseWibToUtc } from "@/lib/time/wib";
 import { normalizeWhatsappNumber } from "@/lib/validation/whatsapp";
+import {
+  DEFAULT_WA_NOTIFY_TARGET,
+  formatExpiredAccessWaMessage,
+} from "@/lib/notifications/whatsapp-gateway";
 
 describe("Normalisasi WhatsApp, Agregasi Okupansi, dan Keamanan CSV", () => {
   it("T25: Normalisasi nomor WA Indonesia dan internasional", () => {
@@ -100,5 +104,60 @@ describe("Normalisasi WhatsApp, Agregasi Okupansi, dan Keamanan CSV", () => {
 
     const summary7 = computePeriodSummary([], decDays, 2, 3 + 4);
     expect(summary7.nominalCapacity).toBe(7 * 31);
+  });
+
+  it("Notifikasi WA jadwal habis: default target 081389198792 -> +6281389198792 & format pesan WIB", () => {
+    expect(normalizeWhatsappNumber("081389198792")).toEqual({
+      ok: true,
+      value: DEFAULT_WA_NOTIFY_TARGET,
+    });
+
+    const now = parseWibToUtc("2026-12-10", "21:00");
+    const singleMsg = formatExpiredAccessWaMessage(
+      [
+        {
+          id: "log-1",
+          customerName: "Zay",
+          customerWhatsapp: "+6281227113609",
+          accountName: "Kucing",
+          slotNumber: 5,
+          loginAt: parseWibToUtc("2026-12-09", "20:12").toISOString(),
+          logoutAt: parseWibToUtc("2026-12-10", "20:12").toISOString(),
+        },
+      ],
+      now
+    );
+
+    expect(singleMsg).toContain("Zay");
+    expect(singleMsg).toContain("Kucing (User 5)");
+    expect(singleMsg).toContain("10 Des 2026, 20:12 WIB");
+
+    const batchMsg = formatExpiredAccessWaMessage(
+      [
+        {
+          id: "log-1",
+          customerName: "Zay",
+          customerWhatsapp: "+6281227113609",
+          accountName: "Kucing",
+          slotNumber: 5,
+          loginAt: parseWibToUtc("2026-12-09", "20:12").toISOString(),
+          logoutAt: parseWibToUtc("2026-12-10", "20:12").toISOString(),
+        },
+        {
+          id: "log-2",
+          customerName: "Yia",
+          customerWhatsapp: "+6285936722602",
+          accountName: "Kucing",
+          slotNumber: 3,
+          loginAt: parseWibToUtc("2026-12-06", "21:10").toISOString(),
+          logoutAt: parseWibToUtc("2026-12-10", "21:10").toISOString(),
+        },
+      ],
+      now
+    );
+
+    expect(batchMsg).toContain("2 jadwal akses");
+    expect(batchMsg).toContain("Zay");
+    expect(batchMsg).toContain("Yia");
   });
 });

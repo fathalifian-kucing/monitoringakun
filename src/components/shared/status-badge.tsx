@@ -34,6 +34,11 @@ const ACCESS_STATUS_META: Record<
     tone: "warning",
     Icon: AlertTriangle,
   },
+  LOGOUT_MANUAL: {
+    label: "Logout Manual",
+    tone: "warning",
+    Icon: ShieldAlert,
+  },
 };
 
 export function AccessStatusBadge({ status }: { status: AccessStatus }) {

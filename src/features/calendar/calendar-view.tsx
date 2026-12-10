@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  LogOut,
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import {
   AccessLogFormDialog,
   type PrefillAccessLog,
 } from "@/features/access-logs/access-log-form-dialog";
+import { ManualLogoutDialog } from "@/features/access-logs/manual-logout-dialog";
 import {
   computeAccessStatus,
   evaluateAccountStatus,
@@ -133,6 +135,8 @@ export function CalendarView({
   const [formOpen, setFormOpen] = React.useState(false);
   const [prefill, setPrefill] = React.useState<PrefillAccessLog | null>(null);
   const [editingLog, setEditingLog] =
+    React.useState<AccessLogWithRelation | null>(null);
+  const [manualLogoutTarget, setManualLogoutTarget] =
     React.useState<AccessLogWithRelation | null>(null);
   const [detailLogs, setDetailLogs] = React.useState<{
     slotId: string;
@@ -958,7 +962,8 @@ export function CalendarView({
                     status={computeAccessStatus(
                       now,
                       item.login_at,
-                      item.logout_at
+                      item.logout_at,
+                      { manualLogoutAt: item.manual_logout_at, notes: item.notes }
                     )}
                   />
                 </div>
@@ -971,7 +976,7 @@ export function CalendarView({
                 <p className="text-xs">
                   Logout: <strong>{formatWibDateTime(item.logout_at)}</strong>
                 </p>
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <a
                     href={formatWaLink(item.whatsapp_number)}
                     target="_blank"
@@ -980,18 +985,39 @@ export function CalendarView({
                   >
                     WA: {item.whatsapp_number} <ExternalLink className="h-3 w-3" />
                   </a>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      const rel = toRelationLog(item, detailLogs.slotNumber);
-                      setDetailLogs(null);
-                      setEditingLog(rel);
-                      setFormOpen(true);
-                    }}
-                  >
-                    Edit Jadwal
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    {new Date(item.login_at).getTime() <= now.getTime() &&
+                      now.getTime() < new Date(item.logout_at).getTime() && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                          onClick={() => {
+                            const rel = toRelationLog(
+                              item,
+                              detailLogs.slotNumber
+                            );
+                            setDetailLogs(null);
+                            setManualLogoutTarget(rel);
+                          }}
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          Logout Manual
+                        </Button>
+                      )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const rel = toRelationLog(item, detailLogs.slotNumber);
+                        setDetailLogs(null);
+                        setEditingLog(rel);
+                        setFormOpen(true);
+                      }}
+                    >
+                      Edit Jadwal
+                    </Button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -1050,6 +1076,11 @@ export function CalendarView({
         editingLog={editingLog}
         prefill={prefill}
         todayWib={todayWib}
+      />
+
+      <ManualLogoutDialog
+        target={manualLogoutTarget}
+        onClose={() => setManualLogoutTarget(null)}
       />
     </div>
   );

@@ -8,6 +8,7 @@ import { formatWibDateTime, parseWibToUtc } from "@/lib/time/wib";
 import {
   accessLogSchema,
   archiveLogSchema,
+  manualLogoutSchema,
   type AccessLogFormValues,
 } from "@/lib/validation/schemas";
 import { normalizeWhatsappNumber } from "@/lib/validation/whatsapp";
@@ -17,6 +18,8 @@ import type {
   MutationResult,
 } from "@/types/domain";
 
+export type AccessLogLifecycleFilter = "active" | "expired" | "all";
+
 export interface FetchAccessLogsParams {
   accountId?: string;
   slotNumber?: number;
@@ -24,9 +27,72 @@ export interface FetchAccessLogsParams {
   search?: string;
   onlyArchived?: boolean;
   includeArchived?: boolean;
+  lifecycle?: AccessLogLifecycleFilter;
+  nowIso?: string;
   includeCount?: boolean;
   page?: number;
   pageSize?: number;
+}
+
+const ACCESS_LOG_RELATION_SELECT = `
+      *,
+      slot:account_slots!inner(
+        id,
+        slot_number,
+        account_id,
+        account:accounts!inner(
+          id,
+          name,
+          email,
+          status,
+          expiration_date,
+          archived_at
+        )
+      )
+    `;
+
+function createFilteredAccessLogsQuery(
+  supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
+  selectColumns: string,
+  selectOptions: { count?: "exact"; head?: boolean } | undefined,
+  params: FetchAccessLogsParams,
+  refIso: string
+) {
+  let q = supabase.from("access_logs").select(selectColumns, selectOptions);
+
+  if (params.onlyArchived) {
+    q = q.not("deleted_at", "is", null);
+  } else if (!params.includeArchived) {
+    q = q.is("deleted_at", null);
+  }
+
+  if (!params.onlyArchived) {
+    if (params.lifecycle === "active") {
+      q = q.gt("logout_at", refIso);
+    } else if (params.lifecycle === "expired") {
+      q = q.lte("logout_at", refIso);
+    }
+  }
+
+  if (params.accountId) {
+    q = q.eq("slot.account_id", params.accountId);
+  }
+  if (params.slotNumber) {
+    q = q.eq("slot.slot_number", params.slotNumber);
+  }
+  if (params.packageType && params.packageType !== "ALL") {
+    q = q.eq("package_type", params.packageType);
+  }
+  if (params.search && params.search.trim()) {
+    const clean = params.search.trim().replace(/[%_]/g, "");
+    if (clean) {
+      q = q.or(
+        `customer_name.ilike.%${clean}%,whatsapp_number.ilike.%${clean}%,location.ilike.%${clean}%`
+      );
+    }
+  }
+
+  return q;
 }
 
 export async function fetchAccessLogs(params: FetchAccessLogsParams = {}): Promise<{
@@ -45,83 +111,66 @@ export async function fetchAccessLogs(params: FetchAccessLogsParams = {}): Promi
     : 25;
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
+  const refIso = params.nowIso ?? new Date().toISOString();
 
-  const selectFields = `
-      *,
-      slot:account_slots!inner(
-        id,
-        slot_number,
-        account_id,
-        account:accounts!inner(
-          id,
-          name,
-          email,
-          status,
-          expiration_date,
-          archived_at
-        )
-      )
-    `;
+  const orderColumn = params.lifecycle === "expired" ? "logout_at" : "login_at";
 
-  let query = supabase
-    .from("access_logs")
-    .select(
-      selectFields,
-      params.includeCount === false ? undefined : { count: "exact" }
-    );
-
-  if (params.onlyArchived) {
-    query = query.not("deleted_at", "is", null);
-  } else if (!params.includeArchived) {
-    query = query.is("deleted_at", null);
-  }
-
-  if (params.accountId) {
-    query = query.eq("slot.account_id", params.accountId);
-  }
-  if (params.slotNumber) {
-    query = query.eq("slot.slot_number", params.slotNumber);
-  }
-  if (params.packageType && params.packageType !== "ALL") {
-    query = query.eq("package_type", params.packageType);
-  }
-  if (params.search && params.search.trim()) {
-    const q = params.search.trim().replace(/[%_]/g, "");
-    query = query.or(
-      `customer_name.ilike.%${q}%,whatsapp_number.ilike.%${q}%,location.ilike.%${q}%`
-    );
-  }
-
-  query = query.order("login_at", { ascending: false }).range(from, to);
+  const query = createFilteredAccessLogsQuery(
+    supabase,
+    ACCESS_LOG_RELATION_SELECT,
+    params.includeCount === false ? undefined : { count: "exact" },
+    params,
+    refIso
+  )
+    .order(orderColumn, { ascending: false })
+    .range(from, to);
 
   const { data, count } = await query;
   if (!data) return { items: [], total: 0 };
 
   const items: AccessLogWithRelation[] = data.map((row) => {
-    const slotRel = Array.isArray(row.slot) ? row.slot[0] : row.slot;
-    const accRel = slotRel
-      ? Array.isArray(slotRel.account)
-        ? slotRel.account[0]
-        : slotRel.account
-      : null;
+    const rec = row as unknown as Record<string, unknown>;
+    const rawSlot = rec.slot;
+    const slotRel = (Array.isArray(rawSlot) ? rawSlot[0] : rawSlot) as
+      | {
+          slot_number?: number;
+          account?: unknown;
+        }
+      | undefined;
+    const rawAcc = slotRel?.account;
+    const accRel = (Array.isArray(rawAcc) ? rawAcc[0] : rawAcc) as
+      | {
+          id?: string;
+          name?: string;
+          email?: string;
+          status?: AccessLogWithRelation["account_status"];
+          expiration_date?: string;
+          archived_at?: string | null;
+        }
+      | undefined;
 
     return {
-      id: row.id,
-      slot_id: row.slot_id,
-      customer_name: row.customer_name,
-      whatsapp_number: row.whatsapp_number,
-      location: row.location,
-      package_type: row.package_type,
-      login_at: row.login_at,
-      logout_at: row.logout_at,
-      notes: row.notes,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at,
-      deleted_by: row.deleted_by,
-      deletion_reason: row.deletion_reason,
+      id: String(rec.id),
+      slot_id: String(rec.slot_id),
+      customer_name: String(rec.customer_name),
+      whatsapp_number: String(rec.whatsapp_number),
+      location: String(rec.location),
+      package_type: rec.package_type as AccessLog["package_type"],
+      login_at: String(rec.login_at),
+      logout_at: String(rec.logout_at),
+      notes: (rec.notes as string | null) ?? null,
+      created_by: (rec.created_by as string | null) ?? null,
+      updated_by: (rec.updated_by as string | null) ?? null,
+      created_at: String(rec.created_at),
+      updated_at: String(rec.updated_at),
+      deleted_at: (rec.deleted_at as string | null) ?? null,
+      deleted_by: (rec.deleted_by as string | null) ?? null,
+      deletion_reason: (rec.deletion_reason as string | null) ?? null,
+      manual_logout_at: (rec.manual_logout_at as string | null) ?? null,
+      manual_logout_by: (rec.manual_logout_by as string | null) ?? null,
+      manual_logout_reason:
+        (rec.manual_logout_reason as string | null) ?? null,
+      original_logout_at: (rec.original_logout_at as string | null) ?? null,
       slot_number: slotRel?.slot_number ?? 1,
       account_id: accRel?.id ?? "",
       account_name: accRel?.name ?? "Akun",
@@ -133,6 +182,48 @@ export async function fetchAccessLogs(params: FetchAccessLogsParams = {}): Promi
   });
 
   return { items, total: count ?? items.length };
+}
+
+export async function fetchAccessLogTabCounts(
+  params: Omit<FetchAccessLogsParams, "lifecycle" | "page" | "pageSize" | "includeCount"> = {}
+): Promise<{ activeCount: number; expiredCount: number }> {
+  const verified = await getVerifiedUser();
+  if (!verified) return { activeCount: 0, expiredCount: 0 };
+
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) return { activeCount: 0, expiredCount: 0 };
+
+  const refIso = params.nowIso ?? new Date().toISOString();
+  const countSelect =
+    params.accountId || params.slotNumber
+      ? "id, slot:account_slots!inner(slot_number, account_id)"
+      : "id";
+
+  const activeQuery = createFilteredAccessLogsQuery(
+    supabase,
+    countSelect,
+    { count: "exact", head: true },
+    { ...params, lifecycle: "active" },
+    refIso
+  );
+
+  const expiredQuery = createFilteredAccessLogsQuery(
+    supabase,
+    countSelect,
+    { count: "exact", head: true },
+    { ...params, lifecycle: "expired" },
+    refIso
+  );
+
+  const [{ count: activeCount }, { count: expiredCount }] = await Promise.all([
+    activeQuery,
+    expiredQuery,
+  ]);
+
+  return {
+    activeCount: activeCount ?? 0,
+    expiredCount: expiredCount ?? 0,
+  };
 }
 
 async function formatOverlapConflictMessage(
@@ -363,6 +454,7 @@ function revalidateDomainPaths() {
   revalidatePath("/history");
   revalidatePath("/reports");
   revalidatePath("/accounts");
+  revalidatePath("/", "layout");
 }
 
 export async function createAccessLogAction(
@@ -610,6 +702,127 @@ export async function archiveAccessLogAction(input: {
   });
 
   if (error) {
+    const mapped = mapDbError(error);
+    return { ok: false, code: mapped.code, message: mapped.message };
+  }
+
+  revalidateDomainPaths();
+  return { ok: true, data: data as AccessLog };
+}
+
+export async function manualLogoutAccessLogAction(input: {
+  logId: string;
+  reason: string;
+}): Promise<MutationResult<AccessLog>> {
+  const ctx = await getAuthContext();
+  if (ctx.status !== "ok") {
+    return { ok: false, code: "UNAUTHENTICATED", message: "Sesi tidak valid." };
+  }
+
+  const parsed = manualLogoutSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "VALIDATION",
+      message:
+        parsed.error.issues[0]?.message ?? "Alasan logout manual tidak valid.",
+    };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      code: "SERVER_ERROR",
+      message: "Supabase belum dikonfigurasi.",
+    };
+  }
+
+  const { data: existing } = await supabase
+    .from("access_logs")
+    .select(
+      "id, slot_id, customer_name, whatsapp_number, location, package_type, login_at, logout_at, notes, updated_at"
+    )
+    .eq("id", parsed.data.logId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (!existing) {
+    return {
+      ok: false,
+      code: "NOT_FOUND",
+      message: "Log akses tidak ditemukan atau sudah diarsip.",
+    };
+  }
+
+  const nowMs = Date.now();
+  const loginMs = new Date(existing.login_at).getTime();
+  const logoutMs = new Date(existing.logout_at).getTime();
+
+  if (loginMs > nowMs) {
+    return {
+      ok: false,
+      code: "CONFLICT",
+      message:
+        "Jadwal belum dimulai. Gunakan fitur Arsip untuk membatalkan jadwal.",
+    };
+  }
+
+  if (logoutMs <= nowMs) {
+    return {
+      ok: false,
+      code: "CONFLICT",
+      message: "Masa akses pengguna ini sudah berakhir.",
+    };
+  }
+
+  const { data, error } = await supabase.rpc("manual_logout_access_log_safe", {
+    p_log_id: parsed.data.logId,
+    p_reason: parsed.data.reason,
+  });
+
+  if (error) {
+    const rpcMissing =
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      error.message?.includes("manual_logout_access_log_safe");
+
+    if (rpcMissing) {
+      const actualLogoutIso = new Date(
+        Math.max(nowMs, loginMs + 1000)
+      ).toISOString();
+      const manualTag = `[Logout Manual: ${parsed.data.reason.trim()} | Jadwal awal: ${formatWibDateTime(
+        existing.logout_at
+      )}]`;
+      const combinedNotes = existing.notes
+        ? `${existing.notes}\n${manualTag}`
+        : manualTag;
+
+      const { data: fallbackData, error: fallbackError } = await supabase.rpc(
+        "update_access_log_safe",
+        {
+          p_log_id: existing.id,
+          p_slot_id: existing.slot_id,
+          p_customer_name: existing.customer_name,
+          p_whatsapp_number: existing.whatsapp_number,
+          p_location: existing.location,
+          p_package_type: existing.package_type,
+          p_login_at: existing.login_at,
+          p_logout_at: actualLogoutIso,
+          p_notes: combinedNotes,
+          p_expected_updated_at: existing.updated_at,
+        }
+      );
+
+      if (fallbackError) {
+        const mapped = mapDbError(fallbackError);
+        return { ok: false, code: mapped.code, message: mapped.message };
+      }
+
+      revalidateDomainPaths();
+      return { ok: true, data: fallbackData as AccessLog };
+    }
+
     const mapped = mapDbError(error);
     return { ok: false, code: mapped.code, message: mapped.message };
   }
