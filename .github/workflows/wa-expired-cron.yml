@@ -1,0 +1,34 @@
+name: WA Expired Logout Cron
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: wa-expired-cron
+  cancel-in-progress: true
+
+jobs:
+  check-expired-logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger expired access WhatsApp check
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::error::Secret APP_URL belum diisi di GitHub Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Secret CRON_SECRET belum diisi di GitHub Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          BASE_URL="${APP_URL%/}"
+          curl -sS --fail-with-body -X GET "${BASE_URL}/api/cron/wa-expired" \
+            -H "Authorization: Bearer ${CRON_SECRET}"
+          echo ""
