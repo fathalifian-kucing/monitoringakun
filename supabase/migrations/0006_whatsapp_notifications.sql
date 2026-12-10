@@ -1,6 +1,16 @@
 -- 0006_whatsapp_notifications.sql
 -- Pengaturan & log pengiriman notifikasi WhatsApp saat jadwal akses berakhir
 
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
 create table if not exists public.app_notification_settings (
   id text primary key default 'default' check (id = 'default'),
   wa_enabled boolean not null default true,
@@ -52,6 +62,10 @@ create policy "wa_dispatch_logs_select_active"
 grant select on public.app_notification_settings, public.wa_dispatch_logs to authenticated;
 revoke insert, update, delete on public.app_notification_settings from authenticated, anon;
 revoke insert, update, delete on public.wa_dispatch_logs from authenticated, anon;
+
+grant usage on schema public to service_role;
+grant select on public.accounts, public.account_slots, public.access_logs, public.profiles to service_role;
+grant select, insert, update, delete on public.app_notification_settings, public.wa_dispatch_logs to service_role;
 
 create or replace function public.owner_update_wa_settings(
   p_wa_enabled boolean,
