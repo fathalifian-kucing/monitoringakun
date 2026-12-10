@@ -194,9 +194,9 @@ export function SettingsView({
         <CardContent className="space-y-4 text-sm">
           <form
             onSubmit={handleSaveWaSettings}
-            className="grid grid-cols-1 gap-4 sm:grid-cols-3 items-end"
+            className="flex flex-col gap-3 lg:flex-row lg:items-end"
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <Label htmlFor="wa-target-number">Nomor WhatsApp Tujuan</Label>
               <Input
                 id="wa-target-number"
@@ -207,7 +207,7 @@ export function SettingsView({
               />
             </div>
 
-            <div>
+            <div className="w-full lg:w-44 shrink-0">
               <Label htmlFor="wa-enabled-select">Status Pengiriman</Label>
               <Select
                 id="wa-enabled-select"
@@ -220,10 +220,11 @@ export function SettingsView({
               </Select>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
               {isOwner && (
                 <Button
                   type="submit"
+                  className="whitespace-nowrap"
                   disabled={savingWa || !waSettings.migrationReady}
                 >
                   {savingWa ? "Menyimpan..." : "Simpan Target"}
@@ -232,6 +233,7 @@ export function SettingsView({
               <Button
                 type="button"
                 variant="outline"
+                className="whitespace-nowrap"
                 disabled={testingWa || !waGatewayStatus.configured}
                 onClick={handleTestWa}
               >
@@ -241,6 +243,7 @@ export function SettingsView({
               <Button
                 type="button"
                 variant="outline"
+                className="whitespace-nowrap"
                 disabled={checkingExpiredWa}
                 onClick={handleCheckExpiredWa}
               >

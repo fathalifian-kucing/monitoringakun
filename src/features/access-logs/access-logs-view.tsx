@@ -167,8 +167,8 @@ export function AccessLogsView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
             Log Pengguna
           </h1>
@@ -178,12 +178,12 @@ export function AccessLogsView({
             Akses Habis.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-[#E4E4E7] bg-white p-1">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+          <div className="inline-flex shrink-0 rounded-full border border-[#E4E4E7] bg-white p-1">
             <button
               type="button"
               onClick={() => updateQuery({ view: "active", page: "1" })}
-              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                 activeView === "active"
                   ? "bg-[#F9531E] text-white"
                   : "text-[#52525B] hover:text-[#EA580C]"
@@ -194,7 +194,7 @@ export function AccessLogsView({
             <button
               type="button"
               onClick={() => updateQuery({ view: "expired", page: "1" })}
-              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                 activeView === "expired"
                   ? "bg-[#F9531E] text-white"
                   : "text-[#52525B] hover:text-[#EA580C]"
@@ -204,6 +204,7 @@ export function AccessLogsView({
             </button>
           </div>
           <Button
+            className="whitespace-nowrap shrink-0"
             onClick={() => {
               setEditingLog(null);
               setFormOpen(true);
