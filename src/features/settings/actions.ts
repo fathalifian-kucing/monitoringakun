@@ -56,7 +56,16 @@ export async function updateMemberAction(input: {
 export async function updateWaSettingsAction(input: {
   waEnabled: boolean;
   waTargetNumber: string;
-}): Promise<MutationResult<{ wa_enabled: boolean; wa_target_number: string }>> {
+  waTemplateSingle?: string;
+  waTemplateBatch?: string;
+}): Promise<
+  MutationResult<{
+    wa_enabled: boolean;
+    wa_target_number: string;
+    wa_template_single?: string | null;
+    wa_template_batch?: string | null;
+  }>
+> {
   const ctx = await getAuthContext();
   if (ctx.status !== "ok") {
     return { ok: false, code: "UNAUTHENTICATED", message: "Sesi tidak valid." };
@@ -88,6 +97,50 @@ export async function updateWaSettingsAction(input: {
     };
   }
 
+  const hasTemplates =
+    input.waTemplateSingle !== undefined || input.waTemplateBatch !== undefined;
+
+  if (hasTemplates) {
+    const { data, error } = await supabase.rpc(
+      "owner_update_wa_notifications",
+      {
+        p_wa_enabled: input.waEnabled,
+        p_wa_target_number: wa.value,
+        p_wa_template_single: input.waTemplateSingle ?? null,
+        p_wa_template_batch: input.waTemplateBatch ?? null,
+      }
+    );
+
+    if (!error) {
+      revalidatePath("/settings");
+      revalidatePath("/notifications");
+      return {
+        ok: true,
+        data: data as {
+          wa_enabled: boolean;
+          wa_target_number: string;
+          wa_template_single?: string | null;
+          wa_template_batch?: string | null;
+        },
+      };
+    }
+
+    if (
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      error.message?.includes("owner_update_wa_notifications")
+    ) {
+      return {
+        ok: false,
+        code: "SERVER_ERROR",
+        message:
+          "Migrasi SQL 0007_wa_message_templates.sql belum dijalankan di Supabase.",
+      };
+    }
+    const mapped = mapDbError(error);
+    return { ok: false, code: mapped.code, message: mapped.message };
+  }
+
   const { data, error } = await supabase.rpc("owner_update_wa_settings", {
     p_wa_enabled: input.waEnabled,
     p_wa_target_number: wa.value,
@@ -111,6 +164,7 @@ export async function updateWaSettingsAction(input: {
   }
 
   revalidatePath("/settings");
+  revalidatePath("/notifications");
   return {
     ok: true,
     data: data as { wa_enabled: boolean; wa_target_number: string },
@@ -119,6 +173,7 @@ export async function updateWaSettingsAction(input: {
 
 export async function sendTestWaAction(input: {
   targetNumber: string;
+  customMessage?: string;
 }): Promise<MutationResult<{ provider: string; summary: string }>> {
   const ctx = await getAuthContext();
   if (ctx.status !== "ok") {
@@ -134,10 +189,13 @@ export async function sendTestWaAction(input: {
     };
   }
 
+  const message =
+    input.customMessage?.trim() ||
+    "*[Tes Notifikasi — Monitoring Akun Claude]*\nNotifikasi WhatsApp otomatis untuk jadwal logout telah terhubung ke nomor ini.";
+
   const res = await sendWhatsappMessage({
     targetNumber: wa.value,
-    message:
-      "*[Tes Notifikasi — Monitoring Akun Claude]*\nNotifikasi WhatsApp otomatis untuk jadwal logout telah terhubung ke nomor ini.",
+    message,
     metadata: { test: true },
   });
 
@@ -178,5 +236,6 @@ export async function triggerCheckExpiredWaAction(): Promise<
   });
 
   revalidatePath("/settings");
+  revalidatePath("/notifications");
   return { ok: true, data: summary };
 }

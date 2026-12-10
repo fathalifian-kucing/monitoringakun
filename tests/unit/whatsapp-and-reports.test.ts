@@ -159,5 +159,52 @@ describe("Normalisasi WhatsApp, Agregasi Okupansi, dan Keamanan CSV", () => {
     expect(batchMsg).toContain("2 jadwal akses");
     expect(batchMsg).toContain("Zay");
     expect(batchMsg).toContain("Yia");
+
+    const customSingle = formatExpiredAccessWaMessage(
+      [
+        {
+          id: "log-1",
+          customerName: "Zay",
+          customerWhatsapp: "+6281227113609",
+          accountName: "Kucing",
+          slotNumber: 5,
+          loginAt: parseWibToUtc("2026-12-09", "20:12").toISOString(),
+          logoutAt: parseWibToUtc("2026-12-10", "20:12").toISOString(),
+        },
+      ],
+      now,
+      { single: "Halo admin, {nama} di {akun} ({user}) habis pada {logout}." }
+    );
+    expect(customSingle).toBe(
+      "Halo admin, Zay di Kucing (User 5) habis pada 10 Des 2026, 20:12 WIB."
+    );
+
+    const customBatch = formatExpiredAccessWaMessage(
+      [
+        {
+          id: "log-1",
+          customerName: "Zay",
+          customerWhatsapp: "+6281227113609",
+          accountName: "Kucing",
+          slotNumber: 5,
+          loginAt: parseWibToUtc("2026-12-09", "20:12").toISOString(),
+          logoutAt: parseWibToUtc("2026-12-10", "20:12").toISOString(),
+        },
+        {
+          id: "log-2",
+          customerName: "Yia",
+          customerWhatsapp: "+6285936722602",
+          accountName: "Kucing",
+          slotNumber: 3,
+          loginAt: parseWibToUtc("2026-12-06", "21:10").toISOString(),
+          logoutAt: parseWibToUtc("2026-12-10", "21:10").toISOString(),
+        },
+      ],
+      now,
+      { batch: "Total habis ({jumlah}):\n{daftar}" }
+    );
+    expect(customBatch).toContain("Total habis (2):");
+    expect(customBatch).toContain("1. *Zay*");
+    expect(customBatch).toContain("2. *Yia*");
   });
 });

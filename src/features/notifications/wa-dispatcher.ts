@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  DEFAULT_WA_TEMPLATE_BATCH,
+  DEFAULT_WA_TEMPLATE_SINGLE,
   formatExpiredAccessWaMessage,
   getWhatsappGatewayStatus,
   resolveDefaultWaTarget,
@@ -10,7 +12,10 @@ import {
 export interface WaSettingsSnapshot {
   waEnabled: boolean;
   waTargetNumber: string;
+  waTemplateSingle: string;
+  waTemplateBatch: string;
   migrationReady: boolean;
+  templatesMigrationReady: boolean;
 }
 
 export interface WaDispatchSummary {
@@ -31,7 +36,7 @@ export async function readWaSettingsSnapshot(
   const fallbackTarget = resolveDefaultWaTarget();
   const { data, error } = await supabase
     .from("app_notification_settings")
-    .select("wa_enabled, wa_target_number")
+    .select("*")
     .eq("id", "default")
     .maybeSingle();
 
@@ -39,14 +44,33 @@ export async function readWaSettingsSnapshot(
     return {
       waEnabled: true,
       waTargetNumber: fallbackTarget,
+      waTemplateSingle: DEFAULT_WA_TEMPLATE_SINGLE,
+      waTemplateBatch: DEFAULT_WA_TEMPLATE_BATCH,
       migrationReady: false,
+      templatesMigrationReady: false,
     };
   }
 
+  const rec = (data ?? {}) as Record<string, unknown>;
+  const hasTemplateColumns =
+    "wa_template_single" in rec || "wa_template_batch" in rec;
+
   return {
-    waEnabled: data?.wa_enabled ?? true,
-    waTargetNumber: data?.wa_target_number ?? fallbackTarget,
+    waEnabled: typeof rec.wa_enabled === "boolean" ? rec.wa_enabled : true,
+    waTargetNumber:
+      typeof rec.wa_target_number === "string" && rec.wa_target_number
+        ? rec.wa_target_number
+        : fallbackTarget,
+    waTemplateSingle:
+      typeof rec.wa_template_single === "string" && rec.wa_template_single.trim()
+        ? rec.wa_template_single
+        : DEFAULT_WA_TEMPLATE_SINGLE,
+    waTemplateBatch:
+      typeof rec.wa_template_batch === "string" && rec.wa_template_batch.trim()
+        ? rec.wa_template_batch
+        : DEFAULT_WA_TEMPLATE_BATCH,
     migrationReady: true,
+    templatesMigrationReady: hasTemplateColumns,
   };
 }
 
@@ -205,7 +229,10 @@ export async function dispatchExpiredWhatsappNotifications(params: {
     };
   }
 
-  const message = formatExpiredAccessWaMessage(pendingItems, now);
+  const message = formatExpiredAccessWaMessage(pendingItems, now, {
+    single: settings.waTemplateSingle,
+    batch: settings.waTemplateBatch,
+  });
   const sendRes = await sendWhatsappMessage({
     targetNumber: settings.waTargetNumber,
     message,

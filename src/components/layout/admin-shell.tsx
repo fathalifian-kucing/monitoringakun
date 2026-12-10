@@ -5,6 +5,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  BellRing,
   CalendarDays,
   Clock,
   History,
@@ -48,7 +49,10 @@ const NAV_GROUPS = [
   },
   {
     title: "SISTEM",
-    items: [{ href: "/settings", label: "Pengaturan", Icon: Settings }],
+    items: [
+      { href: "/settings", label: "Pengaturan", Icon: Settings },
+      { href: "/notifications", label: "Kelola Notifikasi", Icon: BellRing },
+    ],
   },
 ] as const;
 
@@ -61,6 +65,7 @@ const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: "/history", title: "Riwayat" },
   { prefix: "/reports", title: "Laporan" },
   { prefix: "/settings", title: "Pengaturan" },
+  { prefix: "/notifications", title: "Kelola Notifikasi" },
 ];
 
 function WibClockBadge() {

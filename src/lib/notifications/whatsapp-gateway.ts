@@ -3,6 +3,28 @@ import { normalizeWhatsappNumber } from "@/lib/validation/whatsapp";
 
 export const DEFAULT_WA_NOTIFY_TARGET = "+6281389198792";
 
+export const DEFAULT_WA_TEMPLATE_SINGLE = [
+  "*[Notifikasi Monitoring Akun Claude]*",
+  "Jadwal akses pengguna telah melewati batas waktu logout:",
+  "",
+  "• *Pengguna:* {nama}",
+  "• *Akun / Slot:* {akun} ({user})",
+  "• *Login (WIB):* {login}",
+  "• *Logout (WIB):* {logout}",
+  "• *WA Pengguna:* {wa}",
+  "",
+  "Dicek pada {waktu_cek}. Mohon cabut/cek akses akun terkait.",
+].join("\n");
+
+export const DEFAULT_WA_TEMPLATE_BATCH = [
+  "*[Notifikasi Monitoring Akun Claude]*",
+  "Ada *{jumlah} jadwal akses* yang telah melewati batas waktu logout:",
+  "",
+  "{daftar}",
+  "",
+  "Dicek pada {waktu_cek}. Mohon cabut/cek akses akun terkait.",
+].join("\n");
+
 export type WhatsappGatewayProvider = "fonnte" | "wablas" | "webhook";
 
 export interface WhatsappGatewayStatus {
@@ -70,47 +92,55 @@ export function getWhatsappGatewayStatus(): WhatsappGatewayStatus {
   };
 }
 
+export function renderWaTemplate(
+  template: string,
+  vars: Record<string, string>
+): string {
+  return template.replace(/\{([a-z0-9_]+)\}/gi, (full, key: string) => {
+    const k = key.toLowerCase();
+    return k in vars ? vars[k] : full;
+  });
+}
+
 export function formatExpiredAccessWaMessage(
   items: ExpiredAccessWaItem[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  templates?: {
+    single?: string | null;
+    batch?: string | null;
+  }
 ): string {
   if (items.length === 0) return "";
 
+  const checkedAt = formatWibDateTime(now);
+
   if (items.length === 1) {
     const item = items[0];
-    return [
-      "*[Notifikasi Monitoring Akun Claude]*",
-      "Jadwal akses pengguna telah melewati batas waktu logout:",
-      "",
-      `• *Pengguna:* ${item.customerName}`,
-      `• *Akun / Slot:* ${item.accountName} (User ${item.slotNumber})`,
-      `• *Login (WIB):* ${formatWibDateTime(item.loginAt)}`,
-      `• *Logout (WIB):* ${formatWibDateTime(item.logoutAt)}`,
-      `• *WA Pengguna:* ${item.customerWhatsapp}`,
-      "",
-      `Dicek pada ${formatWibDateTime(now)}. Mohon cabut/cek akses akun terkait.`,
-    ].join("\n");
+    const tpl = templates?.single?.trim() || DEFAULT_WA_TEMPLATE_SINGLE;
+    return renderWaTemplate(tpl, {
+      nama: item.customerName,
+      akun: item.accountName,
+      user: `User ${item.slotNumber}`,
+      login: formatWibDateTime(item.loginAt),
+      logout: formatWibDateTime(item.logoutAt),
+      wa: item.customerWhatsapp,
+      waktu_cek: checkedAt,
+    });
   }
 
-  const lines = [
-    "*[Notifikasi Monitoring Akun Claude]*",
-    `Ada *${items.length} jadwal akses* yang telah melewati batas waktu logout:`,
-    "",
-  ];
+  const daftar = items
+    .map(
+      (item, idx) =>
+        `${idx + 1}. *${item.customerName}* — ${item.accountName} (User ${item.slotNumber})\n   Logout: ${formatWibDateTime(item.logoutAt)} | WA: ${item.customerWhatsapp}`
+    )
+    .join("\n");
 
-  items.forEach((item, idx) => {
-    lines.push(
-      `${idx + 1}. *${item.customerName}* — ${item.accountName} (User ${item.slotNumber})`,
-      `   Logout: ${formatWibDateTime(item.logoutAt)} | WA: ${item.customerWhatsapp}`
-    );
+  const tpl = templates?.batch?.trim() || DEFAULT_WA_TEMPLATE_BATCH;
+  return renderWaTemplate(tpl, {
+    jumlah: String(items.length),
+    daftar,
+    waktu_cek: checkedAt,
   });
-
-  lines.push(
-    "",
-    `Dicek pada ${formatWibDateTime(now)}. Mohon cabut/cek akses akun terkait.`
-  );
-
-  return lines.join("\n");
 }
 
 export async function sendWhatsappMessage(params: {
